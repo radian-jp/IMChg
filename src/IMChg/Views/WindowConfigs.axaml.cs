@@ -4,8 +4,21 @@ using IMChg.Config;
 
 namespace IMChg.Views;
 
+/// <summary>設定画面を閉じた後に行う処理</summary>
+public enum WindowConfigsResult
+{
+    /// <summary>何もしない（×ボタンで閉じた場合を含む）</summary>
+    Cancel,
+
+    /// <summary>書き換えた設定を保存する</summary>
+    Apply,
+
+    /// <summary>IMChg が作ったファイルを削除して、終了する</summary>
+    DeleteAll
+}
+
 /// <summary>
-/// 設定画面。「変更を適用」を選ぶと、設定を書き換えて true を返す
+/// 設定画面。「変更を適用」を選ぶと、渡された設定を書き換える
 /// </summary>
 public partial class WindowConfigs : Window
 {
@@ -36,7 +49,19 @@ public partial class WindowConfigs : Window
 
     private void OnResetClick(object? sender, RoutedEventArgs e) => ShowConfig(new AppConfig());
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);
+    private async void OnDeleteAllClick(object? sender, RoutedEventArgs e)
+    {
+        var result = await MessageBoxWindow.ShowOKCancel(
+            this,
+            "設定ファイル、変換結果（HTML）、エラーの記録をすべて削除して、IMChg を終了します。よろしいですか？\n\n" +
+            "削除したファイルは元に戻せません。変換前と変換後の画像や圧縮ファイルは削除しません。",
+            "全削除して終了",
+            MessageBoxDefaultButton.Button2);
+        if (result == DialogResult.OK)
+            Close(WindowConfigsResult.DeleteAll);
+    }
+
+    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(WindowConfigsResult.Cancel);
 
     private void OnApplyClick(object? sender, RoutedEventArgs e)
     {
@@ -55,6 +80,6 @@ public partial class WindowConfigs : Window
         _config.Suffix = suffix.Text!;
         _config.Threads = (int)(threads.Value ?? 0);
         _config.UseRecycleBin = useRecycleBin.IsChecked == true;
-        Close(true);
+        Close(WindowConfigsResult.Apply);
     }
 }

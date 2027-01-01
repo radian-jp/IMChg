@@ -1,5 +1,6 @@
 using Avalonia;
 using IMChg.Common;
+using IMChg.Config;
 
 namespace IMChg;
 
@@ -17,8 +18,7 @@ internal static class Program
     /// </summary>
     private static void InitializeLog()
     {
-        Logger.Shared.FilePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RadianTools", "IMChg", "IMChg.log");
+        Logger.Shared.FilePath = AppConfig.LogPath;
 
         var version = typeof(Program).Assembly.GetName().Version?.ToString(3);
         AppDomain.CurrentDomain.UnhandledException += (_, e)

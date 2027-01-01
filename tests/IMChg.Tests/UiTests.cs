@@ -110,7 +110,18 @@ public class UiTests : TestBase
         var configs = new WindowConfigs(config);
         configs.Show();
         await Capture(configs, "configs");
-        configs.Close();
+
+        // 全削除は、確認画面で「キャンセル」が初めから選ばれていて、キャンセルすると何もしない
+        foreach (var (button, closes) in new[] { ("Button2", false), ("Button1", true) })
+        {
+            Click(configs, "deleteAllButton");
+            var message = configs.OwnedWindows.OfType<MessageBoxWindow>().Single();
+            Assert.IsTrue(message.FindControl<Button>("Button2")!.IsDefault);
+            await Capture(message, "delete_all");
+            Click(message, button);
+            Dispatcher.UIThread.RunJobs();
+            Assert.AreEqual(closes, !configs.IsVisible);
+        }
 
         var about = new WindowAbout();
         about.Show();
@@ -162,6 +173,34 @@ public class ConfigTests : TestBase
         var loaded = serializer.Load().Normalize();
         Assert.AreEqual(".tiff", loaded.Rules[1].Extension);
         Assert.AreEqual(("_変換", 3, ImageFormat.Bmp, true), (loaded.Suffix, loaded.Threads, loaded.Rules[0].Input, loaded.Rules[0].IsLossless));
+    }
+
+    [TestMethod]
+    public void 全削除では_IMChgが作ったものだけを削除する()
+    {
+        var config = new JsonConfigSerializer<AppConfig>(AppConfigJsonContext.ConfigTypeInfo, WriteFile(@"文書\RadianTools\IMChg\IMChg.config.json", [1]));
+        WriteFile(@"文書\RadianTools\IMChg\IMChg.config.json.broken", [1]);
+        WriteFile(@"文書\RadianTools\IMChg\Reports\IMChg_20270101_120000.html", [1]);
+        WriteFile(@"文書\RadianTools\IMV\IMV.config.json", [1]);
+        var logger = new Common.Logger { FilePath = WriteFile(@"記録\RadianTools\IMChg\IMChg.log", [1]) };
+        WriteFile(@"記録\RadianTools\IMChg\IMChg.old.log", [1]);
+        var reports = Path.Combine(Folder, @"文書\RadianTools\IMChg\Reports");
+
+        // 空になったフォルダも削除し、ほかのアプリのものは残す
+        Assert.IsEmpty(AppFiles.DeleteAll(config, reports, logger));
+        CollectionAssert.AreEqual(new[] { @"文書\RadianTools\IMV\IMV.config.json" }, FileNames());
+        Assert.IsFalse(Directory.Exists(Path.Combine(Folder, @"文書\RadianTools\IMChg")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(Folder, @"記録\RadianTools")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(Folder, "記録")));
+
+        // 何もなくてもエラーにしない。利用者が置いたファイルは残す
+        WriteFile(@"文書\RadianTools\IMChg\Reports\メモ.html", [1]);
+        var locked = WriteFile(@"文書\RadianTools\IMChg\Reports\IMChg_20270101_120001.html", [1]);
+        WriteFile(@"文書\RadianTools\IMChg\Reports\IMChg_20270101_120002.html", [1]);
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.HasCount(1, AppFiles.DeleteAll(config, reports, logger));
+        Assert.HasCount(0, AppFiles.DeleteAll(config, reports, logger));
+        CollectionAssert.AreEqual(new[] { "メモ.html" }, Directory.GetFiles(reports).Select(Path.GetFileName).ToArray());
     }
 
     [TestMethod]

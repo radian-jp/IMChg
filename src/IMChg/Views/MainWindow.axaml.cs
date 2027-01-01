@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _cancellation;
     private bool _isBusy;
 
+    /// <summary>ファイルを全削除して終了するため、設定を保存しない</summary>
+    private bool _discardsConfig;
+
     /// <summary>デザイン画面用</summary>
     public MainWindow() => InitializeComponent();
 
@@ -69,6 +72,8 @@ public partial class MainWindow : Window
 
     private void SaveConfig()
     {
+        if (_discardsConfig)
+            return;
         _config.Rules = [.. _rules];
         _config.IncludeSubfolders = subfoldersBox.IsChecked == true;
         _config.IncludeZip = zipBox.IsChecked == true;
@@ -207,8 +212,26 @@ public partial class MainWindow : Window
 
     private async void OnConfigsClick(object? sender, RoutedEventArgs e)
     {
-        if (await new WindowConfigs(_config).ShowDialog<bool>(this))
-            SaveConfig();
+        switch (await new WindowConfigs(_config).ShowDialog<WindowConfigsResult>(this))
+        {
+            case WindowConfigsResult.Apply:
+                SaveConfig();
+                break;
+            case WindowConfigsResult.DeleteAll:
+                await DeleteAllAndCloseAsync();
+                break;
+        }
+    }
+
+    /// <summary>IMChg が作ったファイルを削除し、設定を保存せずに終了する</summary>
+    private async Task DeleteAllAndCloseAsync()
+    {
+        _discardsConfig = true;
+        IsEnabled = false;
+        var errors = await Task.Run(() => AppFiles.DeleteAll(AppConfig.Shared, AppConfig.ReportFolder, Logger.Shared));
+        if (errors.Count > 0)
+            await MessageBoxWindow.ShowError(this, $"削除できないものがありました。\n\n{string.Join("\n", errors)}", "全削除して終了");
+        Close();
     }
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e) => await new WindowAbout().ShowDialog(this);

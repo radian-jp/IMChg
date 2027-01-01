@@ -9,7 +9,7 @@ namespace IMChg.Config;
 
 public class AppConfig
 {
-    /// <summary>設定とレポートを置くフォルダを変える環境変数（動作確認などに使う）</summary>
+    /// <summary>設定、変換結果、エラーの記録を置くフォルダを変える環境変数（動作確認などに使う）</summary>
     public const string FolderVariable = "IMCHG_DATA";
 
     public const int MaxThreads = 256;
@@ -22,6 +22,13 @@ public class AppConfig
     public static JsonConfigSerializer<AppConfig> Shared { get; } = new(AppConfigJsonContext.ConfigTypeInfo, Path.Combine(Folder, "IMChg.config.json"));
 
     public static string ReportFolder => Path.Combine(Folder, "Reports");
+
+    /// <summary>エラーの記録。環境変数で保存先を変えた場合は、動作確認で利用者の記録に触れないよう、そこに置く</summary>
+    public static string LogPath => Path.Combine(
+        Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 }
+            ? Folder
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RadianTools", "IMChg"),
+        "IMChg.log");
 
     public WindowInfo MainWindowInfo { get; set; } = new();
 
