@@ -13,6 +13,7 @@ Windows 用の画像形式の変換ツール。PNG など、サイズの大き�
   - `native`: `rsimage.dll` と `dav1d.dll`。IMV.Avalonia の `src/RadianTools.UI.Avalonia` にあるものを、そのままコピーする。ここではビルドしない
 - `tests/IMChg.Tests`: 自動テスト（MSTest）。画像は `Samples.cs` がコードで作る
 - `tests/IMChg.Bench`: スレッド数ごとの速さと、圧縮ファイル 1 つの速さの測定
+- `docs`: README に載せる画面の画像。画面を大きく変えたら、発行した exe で撮り直す
 - `DECISIONS.md`: ライブラリの選択などの判断と理由。検討し直す前に読み、新しく判断したら（採用しなかった場合も）、合う分類の一番上に追記する
 
 共通部品は、IMV.Avalonia を参照せず、必要なものだけをコピーしている（単独でビルドできるように。SQLite などの依存も増やさない）。
