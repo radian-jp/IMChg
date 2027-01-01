@@ -10,7 +10,7 @@
     <Company>RadianTools</Company>
     <Authors>radian</Authors>
     <ApplicationIcon>icon\imchg.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>IMChg</Product>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>AnyCPU;x64</Platforms>
