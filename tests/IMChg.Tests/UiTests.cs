@@ -7,6 +7,7 @@ using IMChg.Config;
 using IMChg.Conversion;
 using IMChg.Imaging;
 using IMChg.Views;
+using System.Text.Json;
 
 namespace IMChg.Tests;
 
@@ -104,12 +105,41 @@ public class UiTests : TestBase
     });
 
     [TestMethod]
+    public Task 設定画面は_開いていないタブの設定も保存する() => RunOnUI(() =>
+    {
+        var config = new AppConfig
+        {
+            SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false, SkipTransparent = false, SkipMultiFrame = false, StoreZip = false, PdfDpi = 300,
+            NormalizeExtensions = true, KeepTimestamp = false, Suffix = "_x", Threads = 3, UseRecycleBin = false
+        };
+        var before = JsonSerializer.Serialize(config, AppConfigJsonContext.ConfigTypeInfo);
+        var window = new WindowConfigs(config);
+        window.Show();
+        Click(window, "applyButton");
+        Assert.AreEqual(before, JsonSerializer.Serialize(config, AppConfigJsonContext.ConfigTypeInfo));
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
     public Task そのほかの画面() => RunOnUI(async () =>
     {
         var config = new AppConfig();
         var configs = new WindowConfigs(config);
         configs.Show();
-        await Capture(configs, "configs");
+        var tabs = configs.FindControl<TabControl>("tabs")!;
+        for (var i = 0; i < tabs.ItemCount; i++)
+        {
+            tabs.SelectedIndex = i;
+            await Capture(configs, i == 0 ? "configs" : $"configs{i + 1}");
+        }
+
+        // 入力の間違いがある場合は、その欄があるタブを表示する
+        var suffix = configs.FindControl<TextBox>("suffix")!;
+        suffix.Text = "?";
+        tabs.SelectedIndex = 0;
+        Click(configs, "applyButton");
+        Assert.AreEqual("出力", ((TabItem)tabs.SelectedItem!).Header);
+        Assert.IsTrue(suffix.IsFocused);
 
         // 全削除は、確認画面で「キャンセル」が初めから選ばれていて、キャンセルすると何もしない
         foreach (var (button, closes) in new[] { ("Button2", false), ("Button1", true) })

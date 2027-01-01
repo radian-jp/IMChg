@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="設定"
     Width="720"
-    Height="640"
+    Height="500"
     MinWidth="480"
     MinHeight="300"
     CanMinimize="False"
@@ -25,10 +25,17 @@
         <Style Selector="StackPanel.check > TextBlock.note">
             <Setter Property="Margin" Value="28,0,0,0" />
         </Style>
-        <Style Selector="TextBlock.group">
-            <Setter Property="Margin" Value="0,6,0,0" />
-            <Setter Property="Foreground" Value="#6CB8F0" />
-            <Setter Property="FontWeight" Value="Bold" />
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+            <Setter Property="MinHeight" Value="40" />
+        </Style>
+        <!--  タブの中身。はみ出す場合はスクロールする  -->
+        <Style Selector="TabItem > ScrollViewer">
+            <Setter Property="AllowAutoHide" Value="False" />
+        </Style>
+        <Style Selector="StackPanel.page">
+            <Setter Property="Margin" Value="4,12,24,8" />
+            <Setter Property="Spacing" Value="12" />
         </Style>
     </Window.Styles>
 
@@ -42,78 +49,89 @@
                 IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                 TextWrapping="Wrap" />
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-                <Button Click="OnResetClick" Content="初期状態に戻す" />
+                <Button Click="OnResetClick" Content="初期状態に戻す" ToolTip.Tip="すべてのタブの設定を、初期状態に戻します" />
                 <Button x:Name="deleteAllButton" Click="OnDeleteAllClick" Content="IMChg関連ファイルを全削除して終了" />
             </StackPanel>
             <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                <Button Classes="accent" Click="OnApplyClick" Content="変更を適用" />
+                <Button x:Name="applyButton" Classes="accent" Click="OnApplyClick" Content="変更を適用" />
                 <Button Click="OnCancelClick" Content="キャンセル" IsCancel="True" />
             </StackPanel>
         </Grid>
 
-        <ScrollViewer AllowAutoHide="False">
-            <StackPanel Margin="20,12,28,8" Spacing="12">
-                <TextBlock Classes="group" Text="変換する画像" />
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="skipNotSmaller" Content="画像のファイルサイズが減らない場合は変換しない" />
-                </StackPanel>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="skipArchiveNotSmaller" Content="圧縮ファイル全体のサイズが減らない場合は変換しない" />
-                    <TextBlock Classes="note" Text="作り直した ZIP 全体のサイズが減らない場合、中の画像が小さくなっていても、変換前のままにします。PDF にも使います。" />
-                </StackPanel>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="skipTransparent" Content="透過のある画像は JPEG に変換しない" />
-                    <TextBlock Classes="note" Text="オフにすると、透けている部分を白にして変換します。すべての画素が不透明な画像は、設定によらず変換します。" />
-                </StackPanel>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="skipMultiFrame" Content="アニメーションと、複数ページの TIFF は変換しない" />
-                    <TextBlock Classes="note" Text="オフにすると、最初の 1 枚だけを変換します。2 枚目以降は変換後のファイルに残りません。" />
-                </StackPanel>
-
-                <TextBlock Classes="group" Text="出力" />
-                <Grid Classes="item" ColumnDefinitions="*,Auto">
-                    <StackPanel>
-                        <TextBlock Text="PDF の解像度（dpi）" />
-                        <TextBlock Classes="note" Text="変換ルールの入力形式で PDF を選んだときに、ページを描く細かさです。上げると文字がくっきりしますが、サイズが大きくなります。&#10;注意: 文字の検索やコピー、リンク、しおりは、変換後に残りません。" />
+        <TabControl x:Name="tabs" Margin="4,4,0,0" Padding="12,0,0,0">
+            <TabItem Header="変換する画像">
+                <ScrollViewer>
+                    <StackPanel Classes="page">
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="skipNotSmaller" Content="画像のファイルサイズが減らない場合は変換しない" />
+                        </StackPanel>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="skipArchiveNotSmaller" Content="圧縮ファイル全体のサイズが減らない場合は変換しない" />
+                            <TextBlock Classes="note" Text="作り直した ZIP 全体のサイズが減らない場合、中の画像が小さくなっていても、変換前のままにします。PDF にも使います。" />
+                        </StackPanel>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="skipTransparent" Content="透過のある画像は JPEG に変換しない" />
+                            <TextBlock Classes="note" Text="オフにすると、透けている部分を白にして変換します。すべての画素が不透明な画像は、設定によらず変換します。" />
+                        </StackPanel>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="skipMultiFrame" Content="アニメーションと、複数ページの TIFF は変換しない" />
+                            <TextBlock Classes="note" Text="オフにすると、最初の 1 枚だけを変換します。2 枚目以降は変換後のファイルに残りません。" />
+                        </StackPanel>
                     </StackPanel>
-                    <ComboBox x:Name="pdfDpi" />
-                </Grid>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="storeZip" Content="再構築後の ZIP を無圧縮にする" />
-                    <TextBlock Classes="note" Text="オフにすると、BMP、TIFF と画像以外のファイルを圧縮します。JPEG などは、圧縮してもほとんど小さくならないため、いつも無圧縮です。" />
-                </StackPanel>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="normalizeExtensions" Content="変換後と同じ形式の画像も、拡張子を変換ルールに揃える" />
-                    <TextBlock Classes="note" Text="例: JPEG に変換するルールの拡張子が .jpg の場合、すでにある .jpeg のファイルも .jpg にします。画像は変換せず、名前だけを変えます。圧縮ファイルの中は、ほかに変換する画像がある場合だけ揃えます。&#10;注意: 元のファイルの名前を直接変えるため、変換後に「削除しない」を選んでも、元の名前には戻りません。戻す場合は「変換を取り消す」を選びます。" />
-                </StackPanel>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="keepTimestamp" Content="変換後のファイルの日時を、変換前のファイルに合わせる" />
-                </StackPanel>
-                <Grid Classes="item" ColumnDefinitions="*,Auto">
-                    <StackPanel>
-                        <TextBlock Text="ファイル名が重複したときに付加する名前" />
-                        <TextBlock Classes="note" Text="変換開始時の、ファイル名の編集画面で使います。「_conv」の場合は、「画像.jpg」を「画像_conv.jpg」にします。変換中の ZIP の名前にも使います。" />
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="outputTab" Header="出力">
+                <ScrollViewer>
+                    <StackPanel Classes="page">
+                        <Grid Classes="item" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="PDF の解像度（dpi）" />
+                                <TextBlock Classes="note" Text="変換ルールの入力形式で PDF を選んだときに、ページを描く細かさです。上げると文字がくっきりしますが、サイズが大きくなります。&#10;注意: 文字の検索やコピー、リンク、しおりは、変換後に残りません。" />
+                            </StackPanel>
+                            <ComboBox x:Name="pdfDpi" />
+                        </Grid>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="storeZip" Content="再構築後の ZIP を無圧縮にする" />
+                            <TextBlock Classes="note" Text="オフにすると、BMP、TIFF と画像以外のファイルを圧縮します。JPEG などは、圧縮してもほとんど小さくならないため、いつも無圧縮です。" />
+                        </StackPanel>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="normalizeExtensions" Content="変換後と同じ形式の画像も、拡張子を変換ルールに揃える" />
+                            <TextBlock Classes="note" Text="例: JPEG に変換するルールの拡張子が .jpg の場合、すでにある .jpeg のファイルも .jpg にします。画像は変換せず、名前だけを変えます。圧縮ファイルの中は、ほかに変換する画像がある場合だけ揃えます。&#10;注意: 元のファイルの名前を直接変えるため、変換後に「削除しない」を選んでも、元の名前には戻りません。戻す場合は「変換を取り消す」を選びます。" />
+                        </StackPanel>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="keepTimestamp" Content="変換後のファイルの日時を、変換前のファイルに合わせる" />
+                        </StackPanel>
+                        <Grid Classes="item" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="ファイル名が重複したときに付加する名前" />
+                                <TextBlock Classes="note" Text="変換開始時の、ファイル名の編集画面で使います。「_conv」の場合は、「画像.jpg」を「画像_conv.jpg」にします。変換中の ZIP の名前にも使います。" />
+                            </StackPanel>
+                            <TextBox x:Name="suffix" MaxLength="50" />
+                        </Grid>
                     </StackPanel>
-                    <TextBox x:Name="suffix" MaxLength="50" />
-                </Grid>
-
-                <TextBlock Classes="group" Text="動作" />
-                <Grid Classes="item" ColumnDefinitions="*,Auto">
-                    <StackPanel>
-                        <TextBlock Text="マルチスレッド数" />
-                        <TextBlock x:Name="threadsNote" Classes="note" Text="同時に変換する画像の数です。0 は自動（CPU の論理プロセッサ数の半分）で、この PC では {0} です。増やすと速くなりますが、ほかのアプリが遅くなることがあります。&#10;AVIF の圧縮では、一度変換した後に変えた値は、次に起動したときから有効になります。" />
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="動作">
+                <ScrollViewer>
+                    <StackPanel Classes="page">
+                        <Grid Classes="item" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="マルチスレッド数" />
+                                <TextBlock x:Name="threadsNote" Classes="note" Text="同時に変換する画像の数です。0 は自動（CPU の論理プロセッサ数の半分）で、この PC では {0} です。増やすと速くなりますが、ほかのアプリが遅くなることがあります。&#10;AVIF の圧縮では、一度変換した後に変えた値は、次に起動したときから有効になります。" />
+                            </StackPanel>
+                            <NumericUpDown
+                                x:Name="threads"
+                                FormatString="0"
+                                Minimum="0"
+                                ParsingNumberStyle="Integer" />
+                        </Grid>
+                        <StackPanel Classes="check">
+                            <CheckBox x:Name="useRecycleBin" Content="変換前のファイルを削除するとき、ごみ箱に移す" />
+                            <TextBlock Classes="note" Text="オフにすると、完全に削除します。元には戻せません。" />
+                        </StackPanel>
                     </StackPanel>
-                    <NumericUpDown
-                        x:Name="threads"
-                        FormatString="0"
-                        Minimum="0"
-                        ParsingNumberStyle="Integer" />
-                </Grid>
-                <StackPanel Classes="check">
-                    <CheckBox x:Name="useRecycleBin" Content="変換前のファイルを削除するとき、ごみ箱に移す" />
-                    <TextBlock Classes="note" Text="オフにすると、完全に削除します。元には戻せません。" />
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </Window>

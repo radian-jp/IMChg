@@ -72,6 +72,8 @@ public partial class WindowConfigs : Window
         if (!AppConfig.IsValidSuffix(suffix.Text))
         {
             errorText.Text = "付加する名前が空か、ファイル名に使えない文字があります。";
+            tabs.SelectedItem = outputTab;
+            UpdateLayout(); // 表示されるまで、入力欄を選べない
             suffix.Focus();
             return;
         }
