@@ -10,14 +10,17 @@ public enum ImageFormat
     Tiff = 5,
     Bmp = 6,
     Gif = 7,
-    Dds = 8
+    Dds = 8,
+
+    /// <summary>画像ではなく、ページごとの画像を入れた ZIP に変換する</summary>
+    Pdf = 9
 }
 
 public static class ImageFormats
 {
     /// <summary>変換元にできる形式</summary>
     public static ImageFormat[] Inputs { get; } =
-        [ImageFormat.Png, ImageFormat.Bmp, ImageFormat.Tiff, ImageFormat.Gif, ImageFormat.Dds, ImageFormat.Jpeg, ImageFormat.WebP, ImageFormat.Avif];
+        [ImageFormat.Png, ImageFormat.Bmp, ImageFormat.Tiff, ImageFormat.Gif, ImageFormat.Dds, ImageFormat.Jpeg, ImageFormat.WebP, ImageFormat.Avif, ImageFormat.Pdf];
 
     /// <summary>変換先にできる形式</summary>
     public static ImageFormat[] Outputs { get; } =
@@ -34,6 +37,7 @@ public static class ImageFormats
         ImageFormat.Bmp => [".bmp"],
         ImageFormat.Gif => [".gif"],
         ImageFormat.Dds => [".dds"],
+        ImageFormat.Pdf => [".pdf"],
         _ => []
     };
 

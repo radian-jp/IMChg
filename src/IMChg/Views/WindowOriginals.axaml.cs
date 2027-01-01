@@ -19,12 +19,13 @@ public partial class WindowOriginals : Window
 
     /// <param name="count">変換できた、変換前のファイルの数</param>
     /// <param name="renamed">拡張子だけを変えた画像の数</param>
-    public WindowOriginals(string summary, int count, long size, int renamed, AppConfig config) : this()
+    /// <param name="documents">変換できた PDF の数</param>
+    public WindowOriginals(string summary, int count, long size, int renamed, int documents, AppConfig config) : this()
     {
         _config = config;
         summaryText.Text = summary;
         questionText.Text = $"変換できた、変換前のファイル {count:#,0} 件（{SizeText.Format(size)}）をどうしますか？";
-        keepNote.Text = $"作り直した ZIP は、名前に「{config.Suffix}」を付けて残します。7z と RAR は、拡張子だけが変わります。";
+        keepNote.Text = $"作り直した ZIP は、名前に「{config.Suffix}」を付けて残します。7z、RAR、PDF は、拡張子だけが変わります。";
         deleteNote.Text = (config.UseRecycleBin ? "ごみ箱に移し、" : "完全に削除し（元には戻せません）、") + "変換後の ZIP を元の名前に置き換えます。";
         undoNote.Text = string.Join("", [
             count > 0 ? "変換後のファイルを削除して、変換前の状態に戻します。" : "",
@@ -36,6 +37,8 @@ public partial class WindowOriginals : Window
             keepText.Text = "このままにする";
             keepNote.IsVisible = deleteRadio.IsVisible = moveRadio.IsVisible = folderGrid.IsVisible = false;
         }
+        documentNote.IsVisible = documents > 0;
+        documentNote.Text = $"PDF {documents:#,0} 件が含まれます。ZIP には、ページの画像だけが入っています。文字の検索やコピー、リンク、しおりは残らないため、必要なら PDF を残してください。";
         folderBox.Text = config.MoveFolder;
         // TextChanged は、最初の値を入れただけでも後から発生するため、利用者が欄を選んだときに切り替える
         folderBox.GotFocus += (_, _) => moveRadio.IsChecked = true;

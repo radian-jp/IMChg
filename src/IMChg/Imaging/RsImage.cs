@@ -31,6 +31,13 @@ internal static unsafe partial class RsImage
         public void* image_object_handle;
     }
 
+    public enum RSIDocumentFormat : int
+    {
+        Image = 0,
+        Tiff = 1,
+        Pdf = 2
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct RSIDocumentInfo
     {
@@ -96,6 +103,10 @@ internal static unsafe partial class RsImage
 
     [LibraryImport("rsimage.dll")]
     public static partial RSIResult rsimage_document_page_info(void* document, uint page_index, RSIPageInfo* info);
+
+    [LibraryImport("rsimage.dll")]
+    public static partial RSIResult rsimage_document_decode_page(
+        void* document, uint page_index, uint max_width, uint max_height, int filter, int format, void* allocator, RSIDecodedImage* output);
 
     [LibraryImport("rsimage.dll")]
     public static partial void rsimage_document_close(void* document);

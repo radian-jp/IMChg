@@ -25,7 +25,7 @@ Windows 用の画像形式の変換ツール。PNG など、サイズの大き�
 
 - 入力形式、出力形式、変換後の拡張子（JPEG と TIFF は選べる）、品質など。初期値は PNG → JPEG（品質 90）の 1 件。0 件にはできない
 - 1 つの入力形式に 1 つだけ。対象は拡張子で選び、変換するときに中身も確かめる
-- 対応形式は rsimage に合わせる。入力は JPEG、PNG、WebP、AVIF、TIFF、BMP、GIF、DDS、出力は GIF と DDS 以外
+- 対応形式は rsimage に合わせる。入力は JPEG、PNG、WebP、AVIF、TIFF、BMP、GIF、DDS、PDF、出力は GIF、DDS、PDF 以外
 
 ### ファイル一覧
 
@@ -79,6 +79,16 @@ Windows 用の画像形式の変換ツール。PNG など、サイズの大き�
 - Unicode の名前を持たない古い RAR は、ZIP と同じく Shift_JIS として読む
 - 分割された RAR と、リンクなどを含む RAR は対象外
 - **SharpCompress は 1.0.0 に更新しない**（ソリッドの 7z が非常に遅い）。理由は DECISIONS.md
+
+### PDF
+
+ページごとの画像を入れた ZIP にする（`x.pdf` → `x.zip`）。入力形式が PDF のルールがある場合だけ対象にする（初期値のルールにはない）。
+
+- 7z と RAR と同じ流れで扱う（`WorkUnit.IsArchive` と `IsDocument` がどちらも true）。ページが `PlanItem` になる
+- 解像度は `PdfDpi`（200、300、400）。長辺は 200 dpi で 6000 ピクセルまで（IMV と同じ）
+- **1 ページでも変換できなければ、ZIP を作らない。** ページが欠けたまま、元の PDF を削除することがないようにするため
+- ページには元のサイズがないため、`SkipIfNotSmaller` は使わず、`SkipArchiveIfNotSmaller` で ZIP 全体と比べる
+- パスワード付きの PDF と、圧縮ファイルの中の PDF は対象外。描き始めたページは、途中で止められない
 
 ### 変換で失われるもの
 

@@ -347,7 +347,8 @@ public partial class MainWindow : Window
         if (count == 0 && names.Count == 0)
             return;
 
-        var dialog = new WindowOriginals(summary, count, size, names.Count, _config);
+        var dialog = new WindowOriginals(summary, count, size, names.Count,
+            result.Plan.Units.Count(x => x.IsDocument && x.Status == ItemStatus.Converted), _config);
         var action = await dialog.ShowDialog<OriginalAction>(this);
         if (action == OriginalAction.Keep)
         {

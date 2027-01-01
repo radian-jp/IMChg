@@ -54,14 +54,7 @@ internal sealed unsafe class ImageConverter(ConvertOptions options, MemoryGate g
 
     private ConvertOutcome Convert(NativeBuffer input, ConversionRule rule, ImageTraits traits)
     {
-        var encode = new RSIEncodeOptions
-        {
-            struct_size = (uint)sizeof(RSIEncodeOptions),
-            format = (int)rule.Output,
-            quality = rule.Quality,
-            effort = rule.Effort,
-            lossless = rule.IsLossless ? 1 : 0
-        };
+        var encode = CreateOptions(rule);
         RSIEncodedData encoded = default;
         RSIResult result;
 
@@ -93,6 +86,44 @@ internal sealed unsafe class ImageConverter(ConvertOptions options, MemoryGate g
         result = rsimage_convert_memory(input.Data, (nuint)input.Length, 0, 0, 0, &encode, null, &encoded);
         return CreateOutcome(result, encoded);
     }
+
+    /// <summary>PDF の 1 ページを描いて、画像にする</summary>
+    public ConvertOutcome ConvertPage(PdfDocument document, int index, int dpi, ConversionRule rule, CancellationToken token)
+    {
+        var (width, height) = document.GetPageSize(index, dpi);
+        var memory = (long)width * height * 8;
+        gate.Enter(memory, token);
+        try
+        {
+            var result = document.Render(index, width, height, out var image);
+            if (result != RSIResult.Ok)
+                return new(ItemStatus.Failed, GetMessage(result));
+            try
+            {
+                var encode = CreateOptions(rule);
+                var pixels = new RSIPixels { data = image.image_data, size = image.size, width = image.width, height = image.height };
+                RSIEncodedData encoded = default;
+                return CreateOutcome(rsimage_encode_memory(&pixels, &encode, null, &encoded), encoded);
+            }
+            finally
+            {
+                rsimage_free(image.image_data);
+            }
+        }
+        finally
+        {
+            gate.Exit(memory);
+        }
+    }
+
+    private static RSIEncodeOptions CreateOptions(ConversionRule rule) => new()
+    {
+        struct_size = (uint)sizeof(RSIEncodeOptions),
+        format = (int)rule.Output,
+        quality = rule.Quality,
+        effort = rule.Effort,
+        lossless = rule.IsLossless ? 1 : 0
+    };
 
     private static ConvertOutcome CreateOutcome(RSIResult result, RSIEncodedData data)
         => result == RSIResult.Ok

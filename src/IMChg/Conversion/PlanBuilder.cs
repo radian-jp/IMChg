@@ -17,7 +17,9 @@ internal sealed class PlanBuilder
     private readonly Dictionary<string, WorkUnit> _units = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _visitedFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _visitedFiles = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>圧縮ファイルと PDF</summary>
     private readonly List<(FileInfo File, string MoveSubfolder)> _archives = [];
+    private readonly Lock _documentLock = new();
 
     private PlanBuilder(AppConfig config, CancellationToken token)
     {
@@ -100,6 +102,11 @@ internal sealed class PlanBuilder
         }
         if ((FindRule(file.Name) ?? FindRenameRule(file.Name)) is not { } rule)
             return;
+        if (rule.Input == ImageFormat.Pdf)
+        {
+            _archives.Add((file, moveSubfolder));
+            return;
+        }
 
         var folder = file.DirectoryName!;
         var scope = GetScope(folder);
@@ -160,7 +167,8 @@ internal sealed class PlanBuilder
         {
             try
             {
-                var (unit, scopes) = ReadArchive(_archives[i].File, _archives[i].MoveSubfolder);
+                var (file, moveSubfolder) = _archives[i];
+                var (unit, scopes) = ArchiveSource.GetKind(file.Name) != null ? ReadArchive(file, moveSubfolder) : ReadDocument(file, moveSubfolder);
                 results[i] = (unit, scopes, null);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -183,7 +191,7 @@ internal sealed class PlanBuilder
         }
     }
 
-    /// <summary>ZIP は、変換中は別の名前にする。7z と RAR は、拡張子が .zip に変わるため、重複する場合だけ別の名前にする</summary>
+    /// <summary>ZIP は、変換中は別の名前にする。7z、RAR、PDF は、拡張子が .zip に変わるため、重複する場合だけ別の名前にする</summary>
     private string GetArchiveOutputName(FileInfo file)
     {
         var taken = GetScope(file.DirectoryName!).Taken;
@@ -218,7 +226,8 @@ internal sealed class PlanBuilder
                 scopes[key] = scope = new NameScope(Path.Combine(file.FullName, key.TrimStart('\\')));
             scope.Taken.Add(name);
 
-            if (name.StartsWith("._") || (FindRule(name) ?? FindRenameRule(name)) is not { } rule)
+            // 圧縮ファイルの中の PDF は、対象にしない
+            if (name.StartsWith("._") || (FindRule(name) ?? FindRenameRule(name)) is not { } rule || rule.Input == ImageFormat.Pdf)
                 continue;
             var renameOnly = FindRule(name) == null;
             var replaces = !renameOnly && ReplacesSource(rule, name);
@@ -239,5 +248,37 @@ internal sealed class PlanBuilder
         if (archive.Problem is { } problem)
             throw new NotSupportedException(problem);
         return (unit, [.. scopes.Values.Where(x => x.Items.Count > 0)]);
+    }
+
+    /// <summary>PDF の、すべてのページを変換する項目にする。変換後は「001.jpg」のような名前で ZIP に入れる</summary>
+    private (WorkUnit Unit, List<NameScope> Scopes) ReadDocument(FileInfo file, string moveSubfolder)
+    {
+        int pages;
+        // ファイル全体をメモリに読み込むため、1 つずつ調べる
+        lock (_documentLock)
+        {
+            _token.ThrowIfCancellationRequested();
+            using var document = PdfDocument.Open(file.FullName);
+            pages = document.PageCount;
+        }
+
+        var unit = new WorkUnit(file.FullName, isArchive: true)
+        {
+            IsDocument = true,
+            MoveSubfolder = moveSubfolder,
+            EntryCount = pages,
+            ArchiveSize = file.Length,
+            SourceTime = file.LastWriteTimeUtc
+        };
+        var scope = new NameScope(file.FullName);
+        var rule = _rules[ImageFormat.Pdf];
+        var format = "D" + Math.Max(3, pages.ToString().Length);
+        for (var i = 0; i < pages; i++)
+        {
+            var item = new PlanItem(unit, scope, (i + 1).ToString(format), file.Length * (i + 1) / pages - file.Length * i / pages, rule) { EntryIndex = i };
+            unit.Items.Add(item);
+            scope.Items.Add(item);
+        }
+        return (unit, [scope]);
     }
 }

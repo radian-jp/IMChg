@@ -277,7 +277,7 @@
                         FontSize="15"
                         Foreground="#909090"
                         IsHitTestVisible="False"
-                        Text="ここに、画像ファイル、フォルダ、圧縮ファイル（ZIP、7z、RAR）をドラッグ＆ドロップしてください" />
+                        Text="ここに、画像ファイル、フォルダ、圧縮ファイル（ZIP、7z、RAR）、PDF をドラッグ＆ドロップしてください" />
                 </Panel>
             </DockPanel>
         </Grid>

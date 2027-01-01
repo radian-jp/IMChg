@@ -24,10 +24,15 @@ internal sealed class PlanItem(WorkUnit unit, NameScope scope, string sourceName
     public NameScope Scope { get; } = scope;
 
     public string SourceName { get; } = sourceName;
+
+    /// <summary>画面と変換結果に表示する名前</summary>
+    public string DisplayName => Unit.IsDocument ? $"{EntryIndex + 1} ページ" : SourceName;
+
+    /// <summary>PDF のページでは、ファイルのサイズをページ数で割った値（進行状況の計算に使う）</summary>
     public long Size { get; } = size;
     public ConversionRule Rule { get; } = rule;
 
-    /// <summary>圧縮ファイルの中の項目の番号</summary>
+    /// <summary>圧縮ファイルの中の項目の番号（PDF では、0 から始まるページの番号）</summary>
     public int EntryIndex { get; init; } = -1;
 
     /// <summary>「別フォルダに移動」で再現する、登録したフォルダからの相対パス</summary>
@@ -64,11 +69,14 @@ public enum UnitState
     Done
 }
 
-/// <summary>進行状況と結果を表示する単位。フォルダ 1 つか、圧縮ファイル（ZIP、7z、RAR）1 つ</summary>
+/// <summary>進行状況と結果を表示する単位。フォルダ 1 つか、圧縮ファイル（ZIP、7z、RAR）か PDF 1 つ</summary>
 internal sealed class WorkUnit(string path, bool isArchive)
 {
     public string Path { get; } = path;
     public bool IsArchive { get; } = isArchive;
+
+    /// <summary>PDF。ページを項目とする圧縮ファイルとして扱う（<see cref="IsArchive"/> も true）</summary>
+    public bool IsDocument { get; init; }
     public List<PlanItem> Items { get; } = [];
 
     /// <summary>圧縮ファイルの場合の、作り直した ZIP のパス</summary>

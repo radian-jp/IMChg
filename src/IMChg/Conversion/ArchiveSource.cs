@@ -68,7 +68,7 @@ internal abstract class ArchiveSource : IDisposable
         _ => null
     };
 
-    /// <summary>作り直したものを、元の名前に置き換えられるか。7z と RAR は、ZIP にするため、名前が変わる</summary>
+    /// <summary>作り直したものを、元の名前に置き換えられるか。7z、RAR、PDF は、ZIP にするため、名前が変わる</summary>
     public static bool CanRebuild(string path) => GetKind(path) == "ZIP";
 
     public static ArchiveSource Open(string path)
@@ -91,15 +91,15 @@ internal abstract class ArchiveSource : IDisposable
         }
     }
 
-    /// <summary>圧縮ファイルを読み取れなかった理由</summary>
+    /// <summary>圧縮ファイルか PDF を読み取れなかった理由</summary>
     public static string Describe(Exception ex, string path) => ex switch
     {
         CryptographicException => PasswordProblem(GetKind(path)!),
         IncompleteArchiveException => $"分割されているか、途中で切れている {GetKind(path)} には対応していません",
         IOException or UnauthorizedAccessException or NotSupportedException => ex.Message,
-        InvalidDataException => $"{GetKind(path)} を読み取れません。壊れている可能性があります（{ex.Message}）",
+        InvalidDataException => $"{GetKind(path) ?? "PDF"} を読み取れません。壊れている可能性があります（{ex.Message}）",
         // SharpCompress は、中身が壊れていると、さまざまな例外を出す
-        _ => $"{GetKind(path)} を読み取れません。壊れているか、対応していない形式です（{ex.Message}）"
+        _ => $"{GetKind(path) ?? "PDF"} を読み取れません。壊れているか、対応していない形式です（{ex.Message}）"
     };
 
     protected static string PasswordProblem(string kind) => $"パスワード付きの {kind} には対応していません";

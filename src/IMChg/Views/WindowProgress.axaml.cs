@@ -102,7 +102,7 @@ public partial class WindowProgress : Window
         if (current.Count > 0)
             folderText.Text = current[0].Unit.Path;
         threadsText.Text = $"変換しているファイル（{current.Count} / {_progress.Current.Length} スレッド）";
-        currentText.Text = string.Join("\n", current.Select(x => x.SourceName));
+        currentText.Text = string.Join("\n", current.Select(x => x.DisplayName));
 
         foreach (var row in _rows)
             row.Update();

@@ -129,13 +129,13 @@ public class UiTests : TestBase
         await Capture(about, "about");
         about.Close();
 
-        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, 3, config);
+        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, 3, 2, config);
         originals.Show();
         await Capture(originals, "originals");
         Assert.IsTrue(originals.FindControl<RadioButton>("keepRadio")!.IsChecked);
         originals.Close();
 
-        var renamed = new WindowOriginals("変換が終わりました", 0, 0, 3, config);
+        var renamed = new WindowOriginals("変換が終わりました", 0, 0, 3, 0, config);
         renamed.Show();
         await Capture(renamed, "originals_renamed");
         Assert.IsFalse(renamed.FindControl<RadioButton>("deleteRadio")!.IsVisible);

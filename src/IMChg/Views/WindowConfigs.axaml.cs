@@ -30,6 +30,7 @@ public partial class WindowConfigs : Window
     public WindowConfigs(AppConfig config) : this()
     {
         _config = config;
+        pdfDpi.ItemsSource = AppConfig.PdfDpiChoices;
         threads.Maximum = AppConfig.MaxThreads;
         threadsNote.Text = string.Format(threadsNote.Text!, AppConfig.AutoThreads);
         ShowConfig(config);
@@ -41,6 +42,7 @@ public partial class WindowConfigs : Window
         skipArchiveNotSmaller.IsChecked = config.SkipArchiveIfNotSmaller;
         skipTransparent.IsChecked = config.SkipTransparent;
         skipMultiFrame.IsChecked = config.SkipMultiFrame;
+        pdfDpi.SelectedItem = config.PdfDpi;
         storeZip.IsChecked = config.StoreZip;
         normalizeExtensions.IsChecked = config.NormalizeExtensions;
         keepTimestamp.IsChecked = config.KeepTimestamp;
@@ -56,7 +58,7 @@ public partial class WindowConfigs : Window
         var result = await MessageBoxWindow.ShowOKCancel(
             this,
             "設定ファイル、変換結果（HTML）、エラーの記録をすべて削除して、IMChg を終了します。よろしいですか？\n\n" +
-            "削除したファイルは元に戻せません。変換前と変換後の画像や圧縮ファイルは削除しません。",
+            "削除したファイルは元に戻せません。変換前と変換後の画像、圧縮ファイル、PDF は削除しません。",
             "全削除して終了",
             MessageBoxDefaultButton.Button2);
         if (result == DialogResult.OK)
@@ -78,6 +80,7 @@ public partial class WindowConfigs : Window
         _config.SkipArchiveIfNotSmaller = skipArchiveNotSmaller.IsChecked == true;
         _config.SkipTransparent = skipTransparent.IsChecked == true;
         _config.SkipMultiFrame = skipMultiFrame.IsChecked == true;
+        _config.PdfDpi = pdfDpi.SelectedItem is int dpi ? dpi : AppConfig.PdfDpiChoices[0];
         _config.StoreZip = storeZip.IsChecked == true;
         _config.NormalizeExtensions = normalizeExtensions.IsChecked == true;
         _config.KeepTimestamp = keepTimestamp.IsChecked == true;

@@ -100,8 +100,8 @@ internal static class HtmlReport
                 var done = item.Status == ItemStatus.Converted;
                 var outputName = item.Status is ItemStatus.Converted or ItemStatus.Renamed ? item.OutputName : "";
                 var folder = unit.IsArchive && item.Scope.Folder.Length > unit.Path.Length ? item.Scope.Folder[(unit.Path.Length + 1)..] : "";
-                writer.Write($"<tr class=r{mark}><td>{Encode(Path.Combine(folder, item.SourceName))}<td>{Encode(outputName)}<td class=n>{SizeText.Format(item.Size)}");
-                writer.Write($"<td class=n>{(done ? SizeText.Format(item.OutputSize) : "")}<td class=n>{(done && item.Size > 0 ? $"{item.OutputSize * 100.0 / item.Size:0.0}%" : "")}");
+                writer.Write($"<tr class=r{mark}><td>{Encode(Path.Combine(folder, item.DisplayName))}<td>{Encode(outputName)}<td class=n>{(unit.IsDocument ? "" : SizeText.Format(item.Size))}");
+                writer.Write($"<td class=n>{(done ? SizeText.Format(item.OutputSize) : "")}<td class=n>{(done && item.Size > 0 && !unit.IsDocument ? $"{item.OutputSize * 100.0 / item.Size:0.0}%" : "")}");
                 writer.Write($"<td><span class={mark}>{text}</span>{(item.Message.Length > 0 ? "<br>" + Encode(item.Message) : "")}</tr>");
             }
             writer.Write("</table></details>\n");

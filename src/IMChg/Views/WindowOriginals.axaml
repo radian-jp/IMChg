@@ -13,6 +13,7 @@
     <StackPanel Margin="20" Spacing="12">
         <TextBlock x:Name="summaryText" TextWrapping="Wrap" />
         <TextBlock x:Name="questionText" FontWeight="Bold" TextWrapping="Wrap" />
+        <TextBlock x:Name="documentNote" Foreground="#FFC06A" IsVisible="False" TextWrapping="Wrap" />
         <RadioButton x:Name="keepRadio" GroupName="action" IsChecked="True">
             <StackPanel>
                 <TextBlock x:Name="keepText" Text="削除しない" />
@@ -28,7 +29,7 @@
         <RadioButton x:Name="moveRadio" GroupName="action">
             <StackPanel>
                 <TextBlock Text="別フォルダに移動" />
-                <TextBlock Classes="note" Text="フォルダの構成を保って移動し、ZIP は元の名前に置き換えます。7z と RAR は、ZIP になります。" />
+                <TextBlock Classes="note" Text="フォルダの構成を保って移動し、ZIP は元の名前に置き換えます。7z、RAR、PDF は、ZIP になります。" />
             </StackPanel>
         </RadioButton>
         <Grid x:Name="folderGrid" Margin="28,0,0,0" ColumnDefinitions="*,Auto">

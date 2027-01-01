@@ -17,7 +17,7 @@
             <Setter Property="Margin" Value="0,0,12,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="Grid.item > NumericUpDown, Grid.item > TextBox">
+        <Style Selector="Grid.item > NumericUpDown, Grid.item > TextBox, Grid.item > ComboBox">
             <Setter Property="Grid.Column" Value="1" />
             <Setter Property="Width" Value="170" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -59,7 +59,7 @@
                 </StackPanel>
                 <StackPanel Classes="check">
                     <CheckBox x:Name="skipArchiveNotSmaller" Content="圧縮ファイル全体のサイズが減らない場合は変換しない" />
-                    <TextBlock Classes="note" Text="圧縮ファイル（ZIP、7z、RAR）は、作り直した ZIP 全体のサイズが減らない場合、中の画像が小さくなっていても、変換前のままにします。" />
+                    <TextBlock Classes="note" Text="作り直した ZIP 全体のサイズが減らない場合、中の画像が小さくなっていても、変換前のままにします。PDF にも使います。" />
                 </StackPanel>
                 <StackPanel Classes="check">
                     <CheckBox x:Name="skipTransparent" Content="透過のある画像は JPEG に変換しない" />
@@ -71,6 +71,13 @@
                 </StackPanel>
 
                 <TextBlock Classes="group" Text="出力" />
+                <Grid Classes="item" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="PDF の解像度（dpi）" />
+                        <TextBlock Classes="note" Text="変換ルールの入力形式で PDF を選んだときに、ページを描く細かさです。上げると文字がくっきりしますが、サイズが大きくなります。&#10;注意: 文字の検索やコピー、リンク、しおりは、変換後に残りません。" />
+                    </StackPanel>
+                    <ComboBox x:Name="pdfDpi" />
+                </Grid>
                 <StackPanel Classes="check">
                     <CheckBox x:Name="storeZip" Content="再構築後の ZIP を無圧縮にする" />
                     <TextBlock Classes="note" Text="オフにすると、BMP、TIFF と画像以外のファイルを圧縮します。JPEG などは、圧縮してもほとんど小さくならないため、いつも無圧縮です。" />

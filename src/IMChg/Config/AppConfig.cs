@@ -15,6 +15,9 @@ public class AppConfig
     public const int MaxThreads = 256;
     public const string DefaultSuffix = "_conv";
 
+    /// <summary>PDF のページを描く解像度（dpi）の選択肢。先頭が初期値</summary>
+    public static int[] PdfDpiChoices { get; } = [200, 300, 400];
+
     public static string Folder { get; } = Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } folder
         ? Path.GetFullPath(folder)
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RadianTools", "IMChg");
@@ -49,6 +52,9 @@ public class AppConfig
 
     /// <summary>作り直した ZIP を無圧縮にする</summary>
     public bool StoreZip { get; set; } = true;
+
+    /// <summary>PDF のページを描く解像度（dpi）</summary>
+    public int PdfDpi { get; set; } = PdfDpiChoices[0];
 
     /// <summary>同時に変換する数。0 は自動</summary>
     public int Threads { get; set; } = 0;
@@ -90,6 +96,8 @@ public class AppConfig
         Threads = Math.Clamp(Threads, 0, MaxThreads);
         if (!IsValidSuffix(Suffix))
             Suffix = DefaultSuffix;
+        if (!PdfDpiChoices.Contains(PdfDpi))
+            PdfDpi = PdfDpiChoices[0];
         MainWindowInfo ??= new();
         MoveFolder ??= "";
         return this;

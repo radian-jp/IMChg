@@ -79,4 +79,38 @@ internal static unsafe class Samples
         }
         return data;
     }
+
+    /// <summary>ページ全体を 1 色で塗った PDF</summary>
+    /// <param name="padding">ファイルを大きくするために加える、使わないデータのサイズ</param>
+    public static byte[] Pdf((double Width, double Height, string Color)[] pages, int padding = 0, bool encrypted = false)
+    {
+        var text = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int>();
+        void Add(string content)
+        {
+            offsets.Add(text.Length);
+            text.Append(FormattableString.Invariant($"{offsets.Count} 0 obj\n{content}\nendobj\n"));
+        }
+
+        Add("<< /Type /Catalog /Pages 2 0 R >>");
+        Add($"<< /Type /Pages /Count {pages.Length} /Kids [{string.Join(' ', pages.Select((_, i) => $"{3 + i * 2} 0 R"))}] >>");
+        for (var i = 0; i < pages.Length; i++)
+        {
+            var (width, height, color) = pages[i];
+            Add(FormattableString.Invariant($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << >> /Contents {4 + i * 2} 0 R >>"));
+            var content = FormattableString.Invariant($"{color} rg 0 0 {width} {height} re f");
+            Add($"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
+        }
+        Add($"<< /Length {padding} >>\nstream\n{new string('x', padding)}\nendstream");
+        if (encrypted)
+            Add($"<< /Filter /Standard /V 1 /R 2 /P -4 /O <{new string('1', 64)}> /U <{new string('2', 64)}> >>");
+
+        var xref = text.Length;
+        text.Append($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+            text.Append($"{offset:D10} 00000 n \n");
+        var encrypt = encrypted ? $" /Encrypt {offsets.Count} 0 R /ID [<{new string('3', 32)}> <{new string('3', 32)}>]" : "";
+        text.Append($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R{encrypt} >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
 }

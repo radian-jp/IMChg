@@ -70,10 +70,16 @@ internal sealed class ConversionEngine
     /// <summary>7z と RAR で、変換しないファイルをメモリに読み込むサイズの上限</summary>
     private const long MaxKeptBuffer = 16L << 20;
 
+    /// <summary>同時に読み込んでおく PDF の合計の上限。これより大きい PDF は、1 つだけで読み込む</summary>
+    private const long MaxDocumentBuffer = 512L << 20;
+
     private readonly ConversionPlan _plan;
     private readonly AppConfig _config;
     private readonly int _threads;
     private readonly ImageConverter _converter;
+
+    /// <summary>同時に読み込んでおく PDF の量を制限する</summary>
+    private readonly MemoryGate _documentGate = new(MaxDocumentBuffer);
     private readonly BlockingCollection<Action<int>> _queue;
     private CancellationToken _token;
 
@@ -287,7 +293,7 @@ internal sealed class ConversionEngine
         var outcomes = new List<(PlanItem Item, ItemStatus Status, string Message, long Size)>();
         try
         {
-            if (Rebuild(unit, tempPath, outcomes))
+            if (unit.IsDocument ? ConvertDocument(unit, tempPath, outcomes) : Rebuild(unit, tempPath, outcomes))
             {
                 VerifyZip(unit, tempPath);
                 var size = new FileInfo(tempPath).Length;
@@ -337,7 +343,7 @@ internal sealed class ConversionEngine
             item.OutputSize = lost ? 0 : size;
         }
         foreach (var item in unit.Items.Where(x => x.Status == ItemStatus.Pending && unit.Status == ItemStatus.Failed))
-            (item.Status, item.Message) = (ItemStatus.Failed, "圧縮ファイルを処理できませんでした");
+            (item.Status, item.Message) = (ItemStatus.Failed, unit.IsDocument ? "PDF を処理できませんでした" : "圧縮ファイルを処理できませんでした");
         unit.State = UnitState.Done;
     }
 
@@ -346,8 +352,7 @@ internal sealed class ConversionEngine
     {
         var info = new FileInfo(unit.Path);
         using var source = ArchiveSource.Open(unit.Path);
-        if (source.Items.Count != unit.EntryCount || info.Length != unit.ArchiveSize || info.LastWriteTimeUtc != unit.SourceTime)
-            throw new IOException("変換を始めた後に、ファイルが変更されました");
+        CheckUnchanged(unit, info, source.Items.Count);
 
         var targets = unit.Items.ToDictionary(x => x.EntryIndex);
         var pending = new Queue<PendingEntry>();
@@ -480,6 +485,73 @@ internal sealed class ConversionEngine
         }
     }
 
+    private static void CheckUnchanged(WorkUnit unit, FileInfo info, int count)
+    {
+        if (count != unit.EntryCount || info.Length != unit.ArchiveSize || info.LastWriteTimeUtc != unit.SourceTime)
+            throw new IOException("変換を始めた後に、ファイルが変更されました");
+    }
+
+    /// <summary>
+    /// PDF のページを画像にして、ZIP に入れる。ページが欠けた ZIP を残して、元の PDF を削除することがないよう、
+    /// 1 ページでも変換できなければ、例外を発生させる
+    /// </summary>
+    private bool ConvertDocument(WorkUnit unit, string tempPath, List<(PlanItem, ItemStatus, string, long)> outcomes)
+    {
+        _documentGate.Enter(unit.ArchiveSize, _token);
+        try
+        {
+            var info = new FileInfo(unit.Path);
+            using var document = PdfDocument.Open(unit.Path);
+            CheckUnchanged(unit, info, document.PageCount);
+            var modified = info.LastWriteTime;
+            // ZIP に記録できる範囲にする
+            modified = modified.Year < 1980 ? new DateTime(1980, 1, 1) : modified.Year > 2107 ? new DateTime(2107, 12, 31) : modified;
+
+            var pending = new Queue<(PlanItem Item, Task<ConvertOutcome> Task)>();
+            try
+            {
+                using var output = new ZipArchive(new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 18), ZipArchiveMode.Create);
+                foreach (var item in unit.Items)
+                {
+                    _token.ThrowIfCancellationRequested();
+                    pending.Enqueue((item, Enqueue(item, () => _converter.ConvertPage(document, item.EntryIndex, _config.PdfDpi, item.Rule, _token))));
+                    while (pending.TryPeek(out var head) && (head.Task.IsCompleted || pending.Count > _threads * 2))
+                        WriteNext(output);
+                }
+                while (pending.Count > 0)
+                    WriteNext(output);
+                return true;
+            }
+            finally
+            {
+                // 中断やエラーの場合も、描画中のページが終わるのを待ってから、PDF を閉じる
+                foreach (var (_, task) in pending)
+                    task.Result.Dispose();
+            }
+
+            void WriteNext(ZipArchive output)
+            {
+                _token.ThrowIfCancellationRequested();
+                var (item, task) = pending.Peek();
+                task.Wait(CancellationToken.None);
+                pending.Dequeue();
+                using var outcome = task.Result;
+                if (outcome.Status == ItemStatus.Pending)
+                    throw new OperationCanceledException();
+                outcomes.Add((item, outcome.Status, outcome.Message, outcome.Data?.Length ?? 0));
+                if (outcome.Data is not { } data)
+                    throw new IOException($"{item.DisplayName}目を変換できないため、ZIP を作りませんでした（{outcome.Message}）");
+                var entry = new ArchiveItem(item.EntryIndex, item.OutputName, data.Length) { LastWriteTime = modified };
+                using var stream = CreateEntry(output, entry, item.OutputName, item.Rule.Output).Open();
+                stream.Write(data.Span);
+            }
+        }
+        finally
+        {
+            _documentGate.Exit(unit.ArchiveSize);
+        }
+    }
+
     private static ArchiveItem WithOutputName(ArchiveItem entry, PlanItem item)
         => entry with { FullName = ArchiveSource.Split(entry.FullName).Folder + item.OutputName };
 
@@ -488,6 +560,24 @@ internal sealed class ConversionEngine
     {
         // 無圧縮にする場合は、残しても展開したサイズになるため、それと比べる
         var compareSize = _config.StoreZip ? entry.Length : entry.CompressedLength;
+        return Enqueue(item, () =>
+        {
+            try
+            {
+                return _converter.Convert(input, item.Rule, compareSize, _token);
+            }
+            finally
+            {
+                if (!keepsInput)
+                    input.Dispose();
+            }
+        }, keepsInput ? null : input);
+    }
+
+    /// <summary>変換を、スレッドが空くのを待つ列に加える</summary>
+    /// <param name="canceled">中断して変換しなかった場合に、解放するもの</param>
+    private Task<ConvertOutcome> Enqueue(PlanItem item, Func<ConvertOutcome> convert, IDisposable? canceled = null)
+    {
         var completion = new TaskCompletionSource<ConvertOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         _queue.Add(worker =>
         {
@@ -495,9 +585,15 @@ internal sealed class ConversionEngine
             Begin(item, worker);
             try
             {
-                outcome = _token.IsCancellationRequested
-                    ? new(ItemStatus.Pending)
-                    : _converter.Convert(input, item.Rule, compareSize, _token);
+                if (_token.IsCancellationRequested)
+                {
+                    canceled?.Dispose();
+                    outcome = new(ItemStatus.Pending);
+                }
+                else
+                {
+                    outcome = convert();
+                }
             }
             catch (OperationCanceledException)
             {
@@ -507,8 +603,6 @@ internal sealed class ConversionEngine
             {
                 outcome = new(ItemStatus.Failed, ex.Message);
             }
-            if (!keepsInput)
-                input.Dispose();
             End(item, worker, outcome.Status, outcome.Data?.Length ?? 0);
             completion.SetResult(outcome);
         });
