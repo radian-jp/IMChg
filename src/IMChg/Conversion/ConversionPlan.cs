@@ -1,0 +1,103 @@
+using IMChg.Imaging;
+
+namespace IMChg.Conversion;
+
+public enum ItemStatus
+{
+    /// <summary>まだ処理していない（中断した場合を含む）</summary>
+    Pending,
+    Converted,
+    NotSmaller,
+    Skipped,
+    Failed
+}
+
+/// <summary>変換する画像 1 件</summary>
+internal sealed class PlanItem(WorkUnit unit, NameScope scope, string sourceName, long size, ConversionRule rule)
+{
+    public WorkUnit Unit { get; } = unit;
+
+    /// <summary>出力する場所（ディスクのフォルダか、ZIP の中のフォルダ）</summary>
+    public NameScope Scope { get; } = scope;
+
+    public string SourceName { get; } = sourceName;
+    public long Size { get; } = size;
+    public ConversionRule Rule { get; } = rule;
+
+    /// <summary>ZIP の中の項目の番号</summary>
+    public int EntryIndex { get; init; } = -1;
+
+    /// <summary>「別フォルダに移動」で再現する、登録したフォルダからの相対パス</summary>
+    public string MoveSubfolder { get; init; } = "";
+
+    /// <summary>出力するファイル名</summary>
+    public string OutputName { get; set; } = "";
+
+    /// <summary>
+    /// 同じ形式での圧縮し直しで、元のファイルと同じ名前になる。変換中は <see cref="OutputName"/> に別の名前を使い、
+    /// 元のファイルを削除か移動したときに、元の名前に直す
+    /// </summary>
+    public bool ReplacesSource { get; init; }
+
+    public string SourcePath => Path.Combine(Scope.Folder, SourceName);
+    public string OutputPath => Path.Combine(Scope.Folder, OutputName);
+
+    // 結果
+    public ItemStatus Status { get; set; }
+    public string Message { get; set; } = "";
+    public long OutputSize { get; set; }
+
+    /// <summary>読み取ったときの、元のファイルの更新日時</summary>
+    public DateTime SourceTime { get; set; }
+}
+
+public enum UnitState
+{
+    Waiting,
+    Running,
+    Done
+}
+
+/// <summary>進行状況と結果を表示する単位。フォルダ 1 つか、ZIP 1 つ</summary>
+internal sealed class WorkUnit(string path, bool isZip)
+{
+    public string Path { get; } = path;
+    public bool IsZip { get; } = isZip;
+    public List<PlanItem> Items { get; } = [];
+
+    /// <summary>ZIP の場合の、変換中に使う別の名前のパス</summary>
+    public string ZipOutputPath { get; set; } = "";
+    public string MoveSubfolder { get; init; } = "";
+    public int EntryCount { get; set; }
+    public long ZipSize { get; set; }
+
+    public int DoneCount;
+    public volatile UnitState State;
+
+    // ZIP の結果
+    public ItemStatus Status { get; set; }
+    public string Message { get; set; } = "";
+    public long ZipOutputSize { get; set; }
+    public DateTime SourceTime { get; set; }
+}
+
+/// <summary>ファイル名が重複してはいけない範囲</summary>
+internal sealed class NameScope(string folder)
+{
+    public string Folder { get; } = folder;
+
+    /// <summary>すでにある名前と、変換中に使う別の名前</summary>
+    public HashSet<string> Taken { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<PlanItem> Items { get; } = [];
+}
+
+internal sealed class ConversionPlan
+{
+    public List<WorkUnit> Units { get; } = [];
+    public List<NameScope> Scopes { get; } = [];
+
+    /// <summary>調べられなかったフォルダと ZIP</summary>
+    public List<(string Path, string Message)> Errors { get; } = [];
+
+    public int ItemCount => Units.Sum(x => x.Items.Count);
+}

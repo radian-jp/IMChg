@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>IMChg</RootNamespace>
+    <AssemblyName>IMChg</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Company>RadianTools</Company>
+    <Authors>radian</Authors>
+    <ApplicationIcon>icon\imchg.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>IMChg</Product>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Platforms>AnyCPU;x64</Platforms>
+    <!-- dotnet publish で NativeAOT の exe を出力する -->
+    <PublishAot>true</PublishAot>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <!-- ZIP の中身が壊れていないかの確認（CRC-32）に使用 -->
+    <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IMChg.Tests" />
+    <InternalsVisibleTo Include="IMChg.Bench" />
+  </ItemGroup>
+
+  <!-- 画像の変換に使うネイティブ DLL（x64）。IMV.Avalonia に同梱のものと同じ -->
+  <ItemGroup>
+    <None Include="native\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 発行先に、ライブラリの pdb を含めない -->
+  <Target Name="RemovePdbFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <AvaloniaResource Include="icon\*.*" />
+    <None Update="third-party-licenses\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 「IMChg について」の画面に表示する -->
+    <AvaloniaResource Include="third-party-licenses\*.*" />
+    <AvaloniaResource Include="..\..\LICENSE" Link="LICENSE" />
+  </ItemGroup>
+
+</Project>

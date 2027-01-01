@@ -1,0 +1,75 @@
+<Window
+    x:Class="IMChg.Views.WindowNames"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:IMChg.Views"
+    Title="ファイル名の編集"
+    Width="960"
+    Height="560"
+    MinWidth="600"
+    MinHeight="300"
+    CanMinimize="False"
+    Icon="/icon/imchg.ico"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Spacing="8">
+            <TextBlock x:Name="messageText" TextWrapping="Wrap" />
+            <StackPanel Margin="0,0,0,8" Orientation="Horizontal" Spacing="8">
+                <TextBlock VerticalAlignment="Center" Text="付加する名前" />
+                <TextBox x:Name="suffixBox" Width="160" MaxLength="50" />
+                <Button Click="OnApplySuffixClick" Content="一括で付け直す" ToolTip.Tip="変換後の名前を最初の状態に戻してから、重複するものに、この名前を付けます" />
+            </StackPanel>
+        </StackPanel>
+        <Grid Margin="0,12,0,0" ColumnDefinitions="*,Auto" DockPanel.Dock="Bottom">
+            <TextBlock x:Name="errorText" VerticalAlignment="Center" Foreground="#FF9A9A" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="okButton" Classes="accent" Click="OnOkClick" Content="この名前で変換" />
+                <Button Click="OnCancelClick" Content="キャンセル" IsCancel="True" />
+            </StackPanel>
+        </Grid>
+        <DataGrid x:Name="grid" x:DataType="views:NameRow">
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="76" Header="変換">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="views:NameRow">
+                            <CheckBox
+                                MinWidth="0"
+                                HorizontalAlignment="Center"
+                                IsChecked="{Binding IsIncluded}"
+                                ToolTip.Tip="オフにすると、このファイルは変換しません" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Width="2*" Binding="{Binding SourceName}" Header="変換前の名前" IsReadOnly="True" />
+                <DataGridTemplateColumn Width="2*" Header="変換後の名前">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="views:NameRow">
+                            <TextBox
+                                MinHeight="28"
+                                Margin="2"
+                                Padding="6,3"
+                                VerticalContentAlignment="Center"
+                                IsEnabled="{Binding IsIncluded}"
+                                Text="{Binding OutputName}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Width="250" Header="状態">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate x:DataType="views:NameRow">
+                            <TextBlock
+                                Margin="8,0"
+                                VerticalAlignment="Center"
+                                Foreground="#FF9A9A"
+                                Text="{Binding Error}"
+                                TextTrimming="CharacterEllipsis"
+                                ToolTip.Tip="{Binding Error}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Width="3*" Binding="{Binding Folder}" Header="場所" IsReadOnly="True" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

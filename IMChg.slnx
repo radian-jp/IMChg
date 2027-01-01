@@ -1,0 +1,14 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="src/IMChg/IMChg.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="tests/IMChg.Bench/IMChg.Bench.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="tests/IMChg.Tests/IMChg.Tests.csproj">
+    <Platform Project="x64" />
+  </Project>
+</Solution>

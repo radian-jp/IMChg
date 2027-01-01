@@ -1,0 +1,49 @@
+<Window
+    x:Class="IMChg.Views.WindowOriginals"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="変換前のファイル"
+    Width="560"
+    CanMinimize="False"
+    CanResize="False"
+    Icon="/icon/imchg.ico"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="20" Spacing="12">
+        <TextBlock x:Name="summaryText" TextWrapping="Wrap" />
+        <TextBlock x:Name="questionText" FontWeight="Bold" TextWrapping="Wrap" />
+        <RadioButton x:Name="keepRadio" GroupName="action" IsChecked="True">
+            <StackPanel>
+                <TextBlock Text="削除しない" />
+                <TextBlock x:Name="keepNote" Classes="note" />
+            </StackPanel>
+        </RadioButton>
+        <RadioButton x:Name="deleteRadio" GroupName="action">
+            <StackPanel>
+                <TextBlock Text="削除する" />
+                <TextBlock x:Name="deleteNote" Classes="note" />
+            </StackPanel>
+        </RadioButton>
+        <RadioButton x:Name="moveRadio" GroupName="action">
+            <StackPanel>
+                <TextBlock Text="別フォルダに移動" />
+                <TextBlock Classes="note" Text="フォルダの構成を保って移動し、ZIP は元の名前に置き換えます。" />
+            </StackPanel>
+        </RadioButton>
+        <Grid Margin="28,0,0,0" ColumnDefinitions="*,Auto">
+            <TextBox x:Name="folderBox" PlaceholderText="移動先のフォルダ" />
+            <Button Grid.Column="1" Margin="6,0,0,0" Click="OnBrowseClick" Content="参照…" />
+        </Grid>
+        <TextBlock x:Name="errorText" Foreground="#FF9A9A" IsVisible="False" TextWrapping="Wrap" />
+        <Button
+            x:Name="okButton"
+            HorizontalAlignment="Right"
+            MinWidth="90"
+            HorizontalContentAlignment="Center"
+            Classes="accent"
+            Click="OnOkClick"
+            Content="OK"
+            IsDefault="True" />
+    </StackPanel>
+</Window>

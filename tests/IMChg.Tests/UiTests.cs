@@ -1,0 +1,161 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using IMChg.Config;
+using IMChg.Conversion;
+using IMChg.Imaging;
+using IMChg.Views;
+
+namespace IMChg.Tests;
+
+[TestClass]
+public class UiTests : TestBase
+{
+    /// <summary>環境変数 IMCHG_SCREENSHOTS にフォルダを指定すると、画面の画像を保存する</summary>
+    private static async Task Capture(Window window, string name)
+    {
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+        if (Environment.GetEnvironmentVariable("IMCHG_SCREENSHOTS") is { Length: > 0 } folder)
+            window.CaptureRenderedFrame()!.Save(Path.Combine(folder, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+
+    private static void Click(Window window, string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    [TestMethod]
+    public Task メイン画面のルールとファイル() => RunOnUI(async () =>
+    {
+        var files = new[] { "画像10.png", "画像2.png", @"写真\x.png" }.Select(x => WriteFile(x, [1])).ToList();
+        files.Add(Path.Combine(Folder, "写真"));
+        files.Add(files[0].ToUpperInvariant());
+        files.Add(WriteFile("x.txt", [1]));
+        AppConfig? saved = null;
+        var window = new MainWindow(new(), files, x => saved = x);
+        window.Show();
+        await Task.Delay(300);
+        CollectionAssert.AreEqual(new[] { "x.png", "画像2.png", "画像10.png", "写真" }.Order().ToArray(), window.Files.Select(x => x.Name).Order().ToArray());
+        Assert.IsLessThan(window.Files.ToList().FindIndex(x => x.Name == "画像10.png"), window.Files.ToList().FindIndex(x => x.Name == "画像2.png"));
+
+        var rules = window.FindControl<DataGrid>("rulesGrid")!;
+        rules.SelectAll();
+        window.RemoveRules();
+        Assert.AreEqual(1, rules.ItemsSource!.Cast<object>().Count());
+
+        Click(window, "addRuleButton");
+        Click(window, "addRuleButton");
+        Assert.AreEqual(3, rules.ItemsSource!.Cast<object>().Count());
+        rules.ItemsSource!.Cast<ConversionRule>().Last().Output = ImageFormat.WebP;
+        await Capture(window, "main");
+        Click(window, "removeRuleButton");
+        Assert.AreEqual(2, rules.ItemsSource!.Cast<object>().Count());
+
+        var grid = window.FindControl<DataGrid>("filesGrid")!;
+        grid.SelectedItems.Add(window.Files[0]);
+        grid.SelectedItems.Add(window.Files[1]);
+        Click(window, "removeFileButton");
+        Assert.HasCount(2, window.Files);
+        Click(window, "clearFilesButton");
+        Assert.HasCount(0, window.Files);
+
+        window.Close();
+        Assert.HasCount(2, saved!.Rules);
+    });
+
+    [TestMethod]
+    public Task ファイル名の編集画面() => RunOnUI(async () =>
+    {
+        var png = Samples.Image(ImageFormat.Png);
+        foreach (var name in new[] { "a.png", "b.png", "c.png" })
+            WriteFile(name, png);
+        WriteFile("a.jpg", [1]);
+        WriteFile("b.jpg", [1]);
+        var (plan, conflicts) = Plan(new(), Folder);
+        var window = new WindowNames(plan, conflicts, "_conv");
+        window.Show();
+        Assert.IsTrue(window.CanConvert);
+
+        window.Rows[0].OutputName = "b.jpg";
+        Assert.IsFalse(window.CanConvert);
+        window.Rows[0].OutputName = "c.jpg"; // 一覧にない、重複していなかったものとの重複
+        Assert.IsFalse(window.CanConvert);
+        window.Rows[1].OutputName = "x:.jpg";
+        Assert.AreEqual("使えない文字があります", window.Rows[1].Error);
+        await Capture(window, "names");
+        window.Rows[1].OutputName = "x.png";
+        Assert.IsFalse(window.CanConvert);
+        window.Rows[1].OutputName = "x.jpg";
+        window.Rows[0].IsIncluded = false;
+        Assert.IsTrue(window.CanConvert);
+        Click(window, "okButton");
+        Assert.AreEqual(2, plan.ItemCount);
+    });
+
+    [TestMethod]
+    public Task そのほかの画面() => RunOnUI(async () =>
+    {
+        var config = new AppConfig();
+        var configs = new WindowConfigs(config);
+        configs.Show();
+        await Capture(configs, "configs");
+        configs.Close();
+
+        var about = new WindowAbout();
+        about.Show();
+        StringAssert.Contains(about.FindControl<TextBox>("textBox")!.Text, "rsimage");
+        await Capture(about, "about");
+        about.Close();
+
+        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, config);
+        originals.Show();
+        await Capture(originals, "originals");
+        Assert.IsTrue(originals.FindControl<RadioButton>("keepRadio")!.IsChecked);
+        originals.Close();
+
+        for (var i = 0; i < 12; i++)
+            WriteFile($@"作品{i}\{i}.png", Samples.Image(ImageFormat.Png));
+        var plan = Plan(config, Folder).Plan;
+        var progress = new ConversionProgress(4, plan.ItemCount, plan.Units.Sum(x => x.Items.Sum(y => y.Size)));
+        var window = new WindowProgress(plan, progress, () => { });
+        window.Show();
+        foreach (var unit in plan.Units.Take(5))
+        {
+            unit.State = UnitState.Done;
+            unit.DoneCount = progress.DoneCount = progress.ConvertedCount = progress.DoneCount + 1;
+            unit.DoneCount = 1;
+            progress.DoneBytes = progress.ConvertedBytesIn += unit.Items[0].Size;
+            progress.ConvertedBytesOut += unit.Items[0].Size / 5;
+            await Task.Delay(550);
+            window.Refresh();
+        }
+        plan.Units[5].State = UnitState.Running;
+        progress.Current[0] = plan.Units[5].Items[0];
+        window.Refresh();
+        await Capture(window, "progress");
+        window.Finish();
+    });
+}
+
+[TestClass]
+public class ConfigTests : TestBase
+{
+    [TestMethod]
+    public void 設定を保存して読み込む()
+    {
+        var serializer = new JsonConfigSerializer<AppConfig>(AppConfigJsonContext.ConfigTypeInfo, Path.Combine(Folder, "a.json"));
+        var initial = serializer.Load().Normalize();
+        Assert.AreEqual((ImageFormat.Png, ImageFormat.Jpeg, 90), (initial.Rules.Single().Input, initial.Rules[0].Output, initial.Rules[0].Quality));
+
+        serializer.Save(new() { Suffix = "_変換", Threads = 3, Rules = [new() { Input = ImageFormat.Bmp, Output = ImageFormat.WebP, Lossless = true }] });
+        var loaded = serializer.Load().Normalize();
+        Assert.AreEqual(("_変換", 3, ImageFormat.Bmp, true), (loaded.Suffix, loaded.Threads, loaded.Rules.Single().Input, loaded.Rules[0].IsLossless));
+    }
+
+    [TestMethod]
+    public void 使えない値を直す()
+    {
+        var config = new AppConfig { Rules = [], Suffix = "a/b", Threads = -5 }.Normalize();
+        Assert.HasCount(1, config.Rules);
+        Assert.AreEqual((AppConfig.DefaultSuffix, 0), (config.Suffix, config.Threads));
+    }
+}

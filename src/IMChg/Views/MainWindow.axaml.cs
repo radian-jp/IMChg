@@ -1,0 +1,375 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using IMChg.Common;
+using IMChg.Config;
+using IMChg.Conversion;
+using IMChg.Imaging;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+
+namespace IMChg.Views;
+
+public partial class MainWindow : Window
+{
+    private static readonly Geometry StartGeometry = Geometry.Parse("M5,3 L21,12 L5,21 Z");
+    private static readonly Geometry StopGeometry = Geometry.Parse("M4,4 H20 V20 H4 Z");
+
+    private readonly Action<AppConfig>? _save;
+    private readonly ObservableCollection<ConversionRule> _rules = [];
+    private AppConfig _config = new();
+    private List<FileRow> _files = [];
+
+    /// <summary>対象を調べているか、変換している間だけある</summary>
+    private CancellationTokenSource? _cancellation;
+    private bool _isBusy;
+
+    /// <summary>デザイン画面用</summary>
+    public MainWindow() => InitializeComponent();
+
+    public MainWindow(AppConfig config, IReadOnlyCollection<string> paths, Action<AppConfig>? save) : this()
+    {
+        _config = config;
+        _save = save;
+        foreach (var rule in config.Rules)
+            _rules.Add(rule);
+        rulesGrid.ItemsSource = _rules;
+        subfoldersBox.IsChecked = config.IncludeSubfolders;
+        zipBox.IsChecked = config.IncludeZip;
+        config.MainWindowInfo.Restore(this);
+
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+        Opened += (_, _) => _ = AddFilesAsync(paths);
+        PositionChanged += (_, _) => _config.MainWindowInfo.Update(this);
+        SizeChanged += (_, _) => _config.MainWindowInfo.Update(this);
+        ShowFiles([]);
+        UpdateButtons();
+    }
+
+    internal IReadOnlyList<FileRow> Files => _files;
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // 変換中は、中断して、書き込みが終わってから閉じてもらう
+        if (_isBusy)
+        {
+            e.Cancel = true;
+            statusText.Text = "変換中です。終了するには、先に停止してください。";
+        }
+        else
+        {
+            _config.MainWindowInfo.Update(this);
+            SaveConfig();
+        }
+        base.OnClosing(e);
+    }
+
+    private void SaveConfig()
+    {
+        _config.Rules = [.. _rules];
+        _config.IncludeSubfolders = subfoldersBox.IsChecked == true;
+        _config.IncludeZip = zipBox.IsChecked == true;
+        try
+        {
+            _save?.Invoke(_config);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Shared.Error(ex.ToString());
+            statusText.Text = $"設定を保存できませんでした。{ex.Message}";
+        }
+    }
+
+    private void UpdateButtons()
+    {
+        var idle = !_isBusy;
+        rulesPanel.IsEnabled = filesGrid.IsEnabled = subfoldersBox.IsEnabled = zipBox.IsEnabled = configsButton.IsEnabled = idle;
+        addRuleButton.IsEnabled = _rules.Count < ImageFormats.Inputs.Length;
+        // 0 行にはできない
+        removeRuleButton.IsEnabled = rulesGrid.SelectedItems.Count > 0 && _rules.Count > 1;
+        removeFileButton.IsEnabled = idle && filesGrid.SelectedItems.Count > 0;
+        clearFilesButton.IsEnabled = idle && _files.Count > 0;
+        startButton.IsEnabled = _isBusy ? _cancellation is { IsCancellationRequested: false } : _files.Count > 0;
+        startText.Text = _isBusy ? "停止" : "変換開始";
+        startIcon.Data = _isBusy ? StopGeometry : StartGeometry;
+        startButton.Classes.Set("start", idle);
+        startButton.Classes.Set("stop", _isBusy);
+    }
+
+    #region 変換ルール
+
+    private void OnAddRuleClick(object? sender, RoutedEventArgs e)
+    {
+        // まだルールがない形式を選ぶ
+        var input = ImageFormats.Inputs.FirstOrDefault(x => _rules.All(y => y.Input != x));
+        if (input == default)
+            return;
+        var rule = new ConversionRule { Input = input, Output = input == ImageFormat.Jpeg ? ImageFormat.WebP : ImageFormat.Jpeg };
+        _rules.Add(rule);
+        rulesGrid.SelectedItem = rule;
+        rulesGrid.ScrollIntoView(rule, null);
+        UpdateButtons();
+    }
+
+    private void OnRemoveRuleClick(object? sender, RoutedEventArgs e) => RemoveRules();
+
+    private void OnRulesKeyDown(object? sender, KeyEventArgs e)
+    {
+        // 数値の入力欄で文字を消す場合は、行を削除しない
+        if (e.Key != Key.Delete || e.Source is TextBox)
+            return;
+        e.Handled = true;
+        RemoveRules();
+    }
+
+    internal void RemoveRules()
+    {
+        var selected = rulesGrid.SelectedItems.OfType<ConversionRule>().ToList();
+        if (selected.Count >= _rules.Count)
+        {
+            statusText.Text = "変換ルールは 1 件以上必要なため、すべては削除できません。";
+            return;
+        }
+        foreach (var rule in selected)
+            _rules.Remove(rule);
+        UpdateButtons();
+    }
+
+    private void OnRulesSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
+
+    #endregion
+
+    #region ファイル一覧
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+        => e.DragEffects = !_isBusy && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (!_isBusy && e.DataTransfer.TryGetFiles() is { } files)
+            await AddFilesAsync([.. files.Select(x => x.TryGetLocalPath()).OfType<string>()]);
+    }
+
+    internal async Task AddFilesAsync(IReadOnlyCollection<string> paths)
+    {
+        if (paths.Count == 0)
+            return;
+        var rows = await Task.Run(() => paths.Select(FileRow.Create).ToList());
+        if (_isBusy)
+            return;
+        var before = _files.Count;
+        ShowFiles(FileRow.Merge(_files, rows.OfType<FileRow>()));
+
+        var unsupported = rows.Count(x => x == null);
+        var duplicated = rows.Count - unsupported - (_files.Count - before);
+        statusText.Text = string.Join("、", new[]
+        {
+            $"{_files.Count} 件を登録しています",
+            duplicated > 0 ? $"重複した {duplicated} 件は登録していません" : "",
+            unsupported > 0 ? $"対応していない {unsupported} 件は登録していません" : ""
+        }.Where(x => x.Length > 0)) + "。";
+    }
+
+    private void ShowFiles(List<FileRow> files)
+    {
+        filesGrid.ItemsSource = _files = files;
+        filesGrid.SelectedItems.Clear();
+        emptyText.IsVisible = files.Count == 0;
+        statusText.Text = files.Count == 0 ? "" : $"{files.Count} 件を登録しています。";
+        UpdateButtons();
+    }
+
+    private void RemoveFiles()
+    {
+        var selected = filesGrid.SelectedItems.OfType<FileRow>().ToHashSet();
+        if (selected.Count > 0)
+            ShowFiles([.. _files.Where(x => !selected.Contains(x))]);
+    }
+
+    private void OnRemoveFileClick(object? sender, RoutedEventArgs e) => RemoveFiles();
+
+    private void OnClearFilesClick(object? sender, RoutedEventArgs e) => ShowFiles([]);
+
+    private void OnFilesKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+            return;
+        e.Handled = true;
+        RemoveFiles();
+    }
+
+    private void OnFilesSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
+
+    #endregion
+
+    private async void OnConfigsClick(object? sender, RoutedEventArgs e)
+    {
+        if (await new WindowConfigs(_config).ShowDialog<bool>(this))
+            SaveConfig();
+    }
+
+    private async void OnAboutClick(object? sender, RoutedEventArgs e) => await new WindowAbout().ShowDialog(this);
+
+    #region 変換
+
+    private async void OnStartClick(object? sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+        {
+            _cancellation?.Cancel();
+            UpdateButtons();
+            return;
+        }
+
+        if (_rules.GroupBy(x => x.Input).FirstOrDefault(x => x.Count() > 1) is { } duplicated)
+        {
+            await MessageBoxWindow.ShowWarning(this,
+                $"入力形式が {duplicated.Key.DisplayName()} のルールが複数あります。1 つの入力形式には、ルールを 1 つだけ登録してください。", "変換ルール");
+            return;
+        }
+
+        SaveConfig();
+        _isBusy = true;
+        _cancellation = new();
+        UpdateButtons();
+        try
+        {
+            await ConvertAsync(_cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            statusText.Text = "停止しました。";
+        }
+        catch (Exception ex)
+        {
+            Logger.Shared.Error(ex.ToString());
+            await MessageBoxWindow.ShowError(this, $"予期しないエラーが発生しました。\n\n{ex.Message}", "変換");
+        }
+        finally
+        {
+            _isBusy = false;
+            _cancellation.Dispose();
+            _cancellation = null;
+            UpdateButtons();
+        }
+    }
+
+    private async Task ConvertAsync(CancellationToken token)
+    {
+        statusText.Text = "対象のファイルを調べています…";
+        string[] paths = [.. _files.Select(x => x.Path)];
+        var plan = await Task.Run(() => PlanBuilder.Build(paths, _config, token), token);
+        var conflicts = await Task.Run(() => NameResolver.Assign(plan, _config.Suffix), token);
+        if (plan.ItemCount == 0 && plan.Errors.Count == 0)
+        {
+            statusText.Text = "変換ルールに合う画像がありません。";
+            await MessageBoxWindow.ShowInformation(this, "変換ルールの入力形式に合う画像がありませんでした。", "変換");
+            return;
+        }
+
+        if (conflicts.Count > 0)
+        {
+            statusText.Text = "変換後のファイル名が重複しています。";
+            if (!await new WindowNames(plan, conflicts, _config.Suffix).ShowDialog<bool>(this))
+                throw new OperationCanceledException();
+            plan.Units.RemoveAll(x => x.Items.Count == 0);
+        }
+
+        statusText.Text = "変換しています…";
+        var engine = new ConversionEngine(plan, _config);
+        var window = new WindowProgress(plan, engine.Progress, () =>
+        {
+            _cancellation?.Cancel();
+            UpdateButtons();
+        });
+        ConversionResult result;
+        window.Show(this);
+        try
+        {
+            result = await Task.Run(() => engine.Run(token), CancellationToken.None);
+        }
+        finally
+        {
+            window.Finish();
+        }
+
+        await ShowResultAsync(result);
+    }
+
+    private async Task ShowResultAsync(ConversionResult result)
+    {
+        var reportPath = Path.Combine(AppConfig.ReportFolder, $"IMChg_{result.Started:yyyyMMdd_HHmmss}.html");
+        await WriteReportAsync(result, reportPath, "");
+        OpenFile(reportPath);
+
+        var (before, after) = result.GetSizes();
+        var summary = $"{(result.Canceled ? "中断しました" : "変換が終わりました")}（変換 {result.Count(ItemStatus.Converted):#,0} 件、" +
+            $"{SizeText.Format(before)} → {SizeText.Format(after)}）";
+        statusText.Text = summary + "。";
+
+        var (count, size) = OriginalFiles.Count(result);
+        if (count == 0)
+            return;
+
+        var dialog = new WindowOriginals(summary, count, size, _config);
+        var action = await dialog.ShowDialog<OriginalAction>(this);
+        if (action == OriginalAction.Keep)
+        {
+            await WriteReportAsync(result, reportPath, "変換前のファイルは、そのまま残しました。");
+            return;
+        }
+
+        SaveConfig();
+        var progress = new Progress<(int Done, int Total)>(x => statusText.Text = $"変換前のファイルを処理しています… {x.Done:#,0} / {x.Total:#,0}");
+        statusText.Text = "変換前のファイルを処理しています…";
+        var processed = await Task.Run(() => OriginalFiles.Process(result, action, _config.MoveFolder, _config.UseRecycleBin, progress));
+        var text = action == OriginalAction.Move
+            ? $"変換前のファイル {processed.Done:#,0} 件を、{_config.MoveFolder} に移動しました。"
+            : $"変換前のファイル {processed.Done:#,0} 件を、{(_config.UseRecycleBin ? "ごみ箱に移しました" : "削除しました")}。";
+        await WriteReportAsync(result, reportPath, text, processed.Errors);
+
+        // 遅れて届く進行状況で上書きされないよう、後から表示する
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => statusText.Text = text, Avalonia.Threading.DispatcherPriority.Background);
+
+        // 登録していたファイルがなくなった場合は、一覧からも除く
+        ShowFiles([.. _files.Where(x => Directory.Exists(x.Path) || File.Exists(x.Path))]);
+        if (processed.Errors.Count > 0)
+        {
+            var errors = string.Join("\n", processed.Errors.Take(10).Select(x => $"{x.Path}\n　{x.Message}"));
+            await MessageBoxWindow.ShowWarning(this,
+                $"{processed.Errors.Count:#,0} 件は処理できませんでした。すべての内容は、変換結果のファイルに書いてあります。\n\n{errors}", "変換前のファイル");
+        }
+    }
+
+    private async Task WriteReportAsync(ConversionResult result, string path, string originals, List<(string Path, string Message)>? errors = null)
+    {
+        try
+        {
+            await Task.Run(() => HtmlReport.Write(result, path, originals, errors ?? []));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Shared.Error(ex.ToString());
+            await MessageBoxWindow.ShowError(this, $"変換結果のファイルを保存できませんでした。\n\n{ex.Message}", "変換結果");
+        }
+    }
+
+    /// <summary>ファイルを、関連付けられたアプリ（HTML はブラウザ）で開く</summary>
+    private static void OpenFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            Logger.Shared.Error(ex.ToString());
+        }
+    }
+
+    #endregion
+}

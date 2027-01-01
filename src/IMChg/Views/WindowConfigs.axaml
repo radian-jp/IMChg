@@ -1,0 +1,102 @@
+<Window
+    x:Class="IMChg.Views.WindowConfigs"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="設定"
+    Width="720"
+    Height="640"
+    MinWidth="480"
+    MinHeight="300"
+    CanMinimize="False"
+    Icon="/icon/imchg.ico"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+
+    <Window.Styles>
+        <Style Selector="Grid.item > StackPanel">
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Grid.item > NumericUpDown, Grid.item > TextBox">
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Width" Value="170" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="StackPanel.check > TextBlock.note">
+            <Setter Property="Margin" Value="28,0,0,0" />
+        </Style>
+        <Style Selector="TextBlock.group">
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="Foreground" Value="#6CB8F0" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+        <Grid Margin="16,12" ColumnDefinitions="Auto,*,Auto" DockPanel.Dock="Bottom">
+            <Button Click="OnResetClick" Content="初期状態に戻す" />
+            <TextBlock
+                x:Name="errorText"
+                Grid.Column="1"
+                Margin="12,0"
+                VerticalAlignment="Center"
+                Foreground="#FF9A9A"
+                TextWrapping="Wrap" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button Classes="accent" Click="OnApplyClick" Content="変更を適用" />
+                <Button Click="OnCancelClick" Content="キャンセル" IsCancel="True" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer AllowAutoHide="False">
+            <StackPanel Margin="20,12,28,8" Spacing="12">
+                <TextBlock Classes="group" Text="変換する画像" />
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="skipNotSmaller" Content="画像のファイルサイズが減らない場合は変換しない" />
+                    <TextBlock Classes="note" Text="ZIP は、作り直した ZIP 全体のサイズが減らない場合も、変換前のままにします。" />
+                </StackPanel>
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="skipTransparent" Content="透過のある画像は JPEG に変換しない" />
+                    <TextBlock Classes="note" Text="オフにすると、透けている部分を白にして変換します。すべての画素が不透明な画像は、設定によらず変換します。" />
+                </StackPanel>
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="skipMultiFrame" Content="アニメーションと、複数ページの TIFF は変換しない" />
+                    <TextBlock Classes="note" Text="オフにすると、最初の 1 枚だけを変換します。2 枚目以降は変換後のファイルに残りません。" />
+                </StackPanel>
+
+                <TextBlock Classes="group" Text="出力" />
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="storeZip" Content="再構築後の ZIP を無圧縮にする" />
+                    <TextBlock Classes="note" Text="オフにすると、BMP、TIFF と画像以外のファイルを圧縮します。JPEG などは、圧縮してもほとんど小さくならないため、いつも無圧縮です。" />
+                </StackPanel>
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="keepTimestamp" Content="変換後のファイルの日時を、変換前のファイルに合わせる" />
+                </StackPanel>
+                <Grid Classes="item" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="ファイル名が重複したときに付加する名前" />
+                        <TextBlock Classes="note" Text="変換開始時の、ファイル名の編集画面で使います。「_conv」の場合は、「画像.jpg」を「画像_conv.jpg」にします。変換中の ZIP の名前にも使います。" />
+                    </StackPanel>
+                    <TextBox x:Name="suffix" MaxLength="50" />
+                </Grid>
+
+                <TextBlock Classes="group" Text="動作" />
+                <Grid Classes="item" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="マルチスレッド数" />
+                        <TextBlock x:Name="threadsNote" Classes="note" Text="同時に変換する画像の数です。0 は自動（CPU の論理プロセッサ数の半分）で、この PC では {0} です。増やすと速くなりますが、ほかのアプリが遅くなることがあります。&#10;AVIF の圧縮では、一度変換した後に変えた値は、次に起動したときから有効になります。" />
+                    </StackPanel>
+                    <NumericUpDown
+                        x:Name="threads"
+                        FormatString="0"
+                        Minimum="0"
+                        ParsingNumberStyle="Integer" />
+                </Grid>
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="useRecycleBin" Content="変換前のファイルを削除するとき、ごみ箱に移す" />
+                    <TextBlock Classes="note" Text="オフにすると、完全に削除します。元には戻せません。" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

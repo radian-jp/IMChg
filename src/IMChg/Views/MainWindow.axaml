@@ -1,0 +1,269 @@
+<Window
+    x:Class="IMChg.Views.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:conv="using:IMChg.Conversion"
+    xmlns:img="using:IMChg.Imaging"
+    xmlns:views="using:IMChg.Views"
+    Title="IMChg"
+    Width="900"
+    Height="680"
+    MinWidth="640"
+    MinHeight="420"
+    DragDrop.AllowDrop="True"
+    Icon="/icon/imchg.ico">
+
+    <Window.Styles>
+        <Style Selector="Button.toolButton">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.toolButton:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.toolButton PathIcon">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+        </Style>
+        <!--  アイコンと文字を並べたボタン  -->
+        <Style Selector="Button.command">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
+        <Style Selector="Button.command StackPanel">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+        <Style Selector="Button.command PathIcon">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+        </Style>
+        <Style Selector="Button.start /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1E7BCB" />
+        </Style>
+        <Style Selector="Button.start:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2F92E6" />
+        </Style>
+        <Style Selector="Button.start:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="#333333" />
+        </Style>
+        <Style Selector="Button.stop /template/ ContentPresenter">
+            <Setter Property="Background" Value="#B03A48" />
+        </Style>
+        <Style Selector="Button.stop:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#CC4A5A" />
+        </Style>
+        <Style Selector="DataGrid ComboBox, DataGrid NumericUpDown">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Margin" Value="3,2" />
+        </Style>
+        <Style Selector="DataGrid ComboBox">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+
+        <!--  左端: ツールバー（下詰めで並べる）  -->
+        <Border Background="#2B2B2B" DockPanel.Dock="Left">
+            <StackPanel Margin="2,4" VerticalAlignment="Bottom" Spacing="4">
+                <Button
+                    x:Name="configsButton"
+                    Classes="toolButton"
+                    Click="OnConfigsClick"
+                    ToolTip.Placement="Right"
+                    ToolTip.Tip="設定">
+                    <PathIcon Data="F0 M9.79,4 L10.14,1.16 13.86,1.16 14.21,4 16.09,4.78 18.35,3.02 20.98,5.65 19.22,7.91 20,9.79 22.84,10.14 22.84,13.86 20,14.21 19.22,16.09 20.98,18.35 18.35,20.98 16.09,19.22 14.21,20 13.86,22.84 10.14,22.84 9.79,20 7.91,19.22 5.65,20.98 3.02,18.35 4.78,16.09 4,14.21 1.16,13.86 1.16,10.14 4,9.79 4.78,7.91 3.02,5.65 5.65,3.02 7.91,4.78 Z M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 Z" />
+                </Button>
+                <Button
+                    x:Name="aboutButton"
+                    Classes="toolButton"
+                    Click="OnAboutClick"
+                    ToolTip.Placement="Right"
+                    ToolTip.Tip="IMChg について">
+                    <Border
+                        Width="18"
+                        Height="18"
+                        BorderBrush="{Binding $parent[Button].Foreground}"
+                        BorderThickness="1.5"
+                        CornerRadius="9">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            FontWeight="Bold"
+                            Text="?" />
+                    </Border>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <Grid Margin="6" RowDefinitions="2*,7,5*">
+
+            <!--  上部: 変換ルール  -->
+            <DockPanel x:Name="rulesPanel">
+                <StackPanel
+                    Margin="0,0,0,6"
+                    DockPanel.Dock="Top"
+                    Orientation="Horizontal"
+                    Spacing="6">
+                    <TextBlock Margin="4,0,8,0" Classes="section" Text="変換ルール" />
+                    <Button x:Name="addRuleButton" Classes="command" Click="OnAddRuleClick">
+                        <StackPanel>
+                            <PathIcon Data="M10,3 H14 V10 H21 V14 H14 V21 H10 V14 H3 V10 H10 Z" />
+                            <TextBlock Text="ルール追加" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="removeRuleButton" Classes="command" Click="OnRemoveRuleClick">
+                        <StackPanel>
+                            <PathIcon Height="4" Data="M3,10 H21 V14 H3 Z" />
+                            <TextBlock Text="ルール削除" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <DataGrid
+                    x:Name="rulesGrid"
+                    x:DataType="conv:ConversionRule"
+                    KeyDown="OnRulesKeyDown"
+                    SelectionChanged="OnRulesSelectionChanged"
+                    SelectionMode="Extended">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="*" MinWidth="130" Header="入力形式">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="conv:ConversionRule">
+                                    <ComboBox ItemsSource="{x:Static img:ImageFormats.Inputs}" SelectedItem="{Binding Input}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="img:ImageFormat">
+                                                <TextBlock Text="{Binding Converter={x:Static views:FormatNameConverter.Shared}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="*" MinWidth="130" Header="出力形式">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="conv:ConversionRule">
+                                    <ComboBox ItemsSource="{x:Static img:ImageFormats.Outputs}" SelectedItem="{Binding Output}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="img:ImageFormat">
+                                                <TextBlock Text="{Binding Converter={x:Static views:FormatNameConverter.Shared}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="130" Header="品質（%）">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="conv:ConversionRule">
+                                    <NumericUpDown
+                                        FormatString="0"
+                                        IsVisible="{Binding UsesQuality}"
+                                        Maximum="100"
+                                        Minimum="1"
+                                        ParsingNumberStyle="Integer"
+                                        ToolTip.Tip="値が同じでも、画質は形式によって違います。AVIF は 75 くらいでも高画質です"
+                                        Value="{Binding Quality, Converter={x:Static views:NumberInputConverter.Shared}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="165" Header="圧縮の手間（1～9）">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="conv:ConversionRule">
+                                    <NumericUpDown
+                                        FormatString="0"
+                                        Maximum="9"
+                                        Minimum="1"
+                                        ParsingNumberStyle="Integer"
+                                        ToolTip.Tip="1 は速く、9 はファイルが小さくなります。BMP、TIFF、可逆の WebP では使いません"
+                                        Value="{Binding Effort, Converter={x:Static views:NumberInputConverter.Shared}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="105" Header="可逆圧縮">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="conv:ConversionRule">
+                                    <CheckBox
+                                        MinWidth="0"
+                                        HorizontalAlignment="Center"
+                                        IsChecked="{Binding Lossless}"
+                                        IsVisible="{Binding CanLossless}"
+                                        ToolTip.Tip="WebP を、画質を落とさずに圧縮します" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+
+            <GridSplitter
+                Grid.Row="1"
+                Background="Transparent"
+                ResizeBehavior="PreviousAndNext"
+                ResizeDirection="Rows" />
+
+            <!--  下部: ファイル  -->
+            <DockPanel Grid.Row="2">
+                <WrapPanel Margin="0,0,0,6" DockPanel.Dock="Top" ItemSpacing="6" LineSpacing="4">
+                    <Button x:Name="startButton" Classes="command start" Click="OnStartClick">
+                        <StackPanel>
+                            <PathIcon x:Name="startIcon" Data="M5,3 L21,12 L5,21 Z" />
+                            <TextBlock x:Name="startText" Text="変換開始" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="removeFileButton" Classes="command" Click="OnRemoveFileClick">
+                        <StackPanel>
+                            <PathIcon Height="4" Data="M3,10 H21 V14 H3 Z" />
+                            <TextBlock Text="ファイル削除" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="clearFilesButton" Classes="command" Click="OnClearFilesClick">
+                        <StackPanel>
+                            <PathIcon Data="M5,2.5 L12,9.5 L19,2.5 L21.5,5 L14.5,12 L21.5,19 L19,21.5 L12,14.5 L5,21.5 L2.5,19 L9.5,12 L2.5,5 Z" />
+                            <TextBlock Text="ファイル全クリア" />
+                        </StackPanel>
+                    </Button>
+                    <CheckBox x:Name="subfoldersBox" Margin="8,0,0,0" Content="サブフォルダを対象にする" />
+                    <CheckBox x:Name="zipBox" Margin="8,0,0,0" Content="ZIP内を対象にする" />
+                </WrapPanel>
+                <TextBlock
+                    x:Name="statusText"
+                    Margin="4,6,4,0"
+                    Classes="note"
+                    DockPanel.Dock="Bottom"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+                <Panel>
+                    <DataGrid
+                        x:Name="filesGrid"
+                        x:DataType="views:FileRow"
+                        IsReadOnly="True"
+                        KeyDown="OnFilesKeyDown"
+                        SelectionChanged="OnFilesSelectionChanged"
+                        SelectionMode="Extended">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Width="2*" Binding="{Binding Name}" Header="名前" />
+                            <DataGridTextColumn Width="100" Binding="{Binding Kind}" Header="種類" />
+                            <DataGridTextColumn Width="3*" Binding="{Binding Folder}" Header="場所" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock
+                        x:Name="emptyText"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="15"
+                        Foreground="#909090"
+                        IsHitTestVisible="False"
+                        Text="ここに、画像ファイル、ZIP、フォルダをドラッグ＆ドロップしてください" />
+                </Panel>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>
