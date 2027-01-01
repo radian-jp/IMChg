@@ -77,7 +77,7 @@ public class ConversionTests : TestBase
         WriteFile("flat.png", Samples.Image(ImageFormat.Png, noise: false, width: 16, height: 16));
         Assert.AreEqual(ItemStatus.NotSmaller, Item(Convert(new(), Folder), "flat.png").Status);
         CollectionAssert.AreEqual(new[] { "flat.png" }, FileNames());
-        Assert.AreEqual(1, Convert(new() { SkipIfNotSmaller = false }, Folder).Count(ItemStatus.Converted));
+        Assert.AreEqual(1, Convert(new() { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false }, Folder).Count(ItemStatus.Converted));
     }
 
     [TestMethod]
@@ -89,7 +89,7 @@ public class ConversionTests : TestBase
         WriteFile("two.tif", Samples.Tiff(2));
         var config = new AppConfig
         {
-            SkipIfNotSmaller = false,
+            SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false,
             Rules = [new() { Input = ImageFormat.Gif, Output = ImageFormat.Png }, new() { Input = ImageFormat.Tiff, Output = ImageFormat.WebP }]
         };
         var result = Convert(config, Folder);
@@ -171,7 +171,7 @@ public class ConversionTests : TestBase
         var original = File.ReadAllBytes(path);
 
         // 無圧縮では、0 が続くファイルの分だけ大きくなるため、サイズによらず作る
-        var config = new AppConfig { StoreZip = store, SkipIfNotSmaller = false };
+        var config = new AppConfig { StoreZip = store, SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false };
         var result = Convert(config, path);
 
         CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
@@ -207,6 +207,12 @@ public class ConversionTests : TestBase
         CollectionAssert.AreEqual(new[] { "a.zip", "b.zip" }, FileNames());
         Assert.AreEqual(ItemStatus.NotSmaller, Item(result, "b.png").Status);
         Assert.AreEqual(0, OriginalFiles.Count(result).Count);
+
+        // 画像ごとの設定と、圧縮ファイル全体の設定は、別々に働く
+        Convert(new() { SkipIfNotSmaller = false }, Folder);
+        CollectionAssert.AreEqual(new[] { "a.zip", "b.zip" }, FileNames());
+        Assert.AreEqual(ItemStatus.Converted, Item(Convert(new() { SkipArchiveIfNotSmaller = false }, Folder), "b.png").Status);
+        CollectionAssert.AreEqual(new[] { "a.zip", "b.zip", "b_conv.zip" }, FileNames());
     }
 
     [TestMethod]
@@ -234,7 +240,7 @@ public class ConversionTests : TestBase
         WriteZip("z.zip", CompressionLevel.NoCompression, ("d.png", Samples.Image(ImageFormat.Png)));
         var config = new AppConfig
         {
-            SkipIfNotSmaller = false,
+            SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false,
             Rules =
             [
                 new() { Extension = ".jpeg" },
@@ -263,6 +269,59 @@ public class ConversionTests : TestBase
         rule.Output = ImageFormat.WebP;
         Assert.AreEqual(".webp", rule.Extension);
         Assert.IsFalse(rule.HasExtensionChoices);
+    }
+
+    [TestMethod]
+    public void 同じ形式の画像の拡張子を_ルールに揃える()
+    {
+        var jpeg = Samples.Image(ImageFormat.Jpeg);
+        var png = Samples.Image(ImageFormat.Png);
+        WriteFile("a.png", png);
+        WriteFile("b.jpeg", jpeg);
+        WriteFile("c.JPG", jpeg);
+        WriteFile("d.tiff", [1]); // TIFF に出力するルールはない
+        WriteFile("e.jpeg", jpeg);
+        WriteFile("e.jpg", [1]);
+        WriteZip("x.zip", CompressionLevel.NoCompression, ("p.png", png), (@"s/q.jpeg", jpeg));
+        WriteZip("y.zip", CompressionLevel.NoCompression, ("q.jpeg", jpeg)); // 変換する画像がない
+        var config = new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false };
+        Assert.AreEqual(2, Plan(config, Folder).Plan.ItemCount); // 初期設定では対象にしない
+
+        config.NormalizeExtensions = true;
+        var (plan, conflicts) = Plan(config, Folder);
+        Assert.AreEqual("e.jpeg", conflicts.Single().SourceName);
+        var result = new ConversionEngine(plan, config).Run(CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "a.jpg", "a.png", "b.jpg", "c.JPG", "d.tiff", "e.jpg", "e_conv.jpg", "x.zip", "x_conv.zip", "y.zip" }, FileNames());
+        CollectionAssert.AreEqual(jpeg, File.ReadAllBytes(Path.Combine(Folder, "b.jpg")));
+        CollectionAssert.AreEqual(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(Folder, "e.jpg")));
+        Assert.AreEqual((2, 3), (result.Count(ItemStatus.Converted), result.Count(ItemStatus.Renamed)));
+        using (var archive = ZipFile.OpenRead(Path.Combine(Folder, "x_conv.zip")))
+        {
+            CollectionAssert.AreEqual(new[] { "p.jpg", "s/q.jpg" }, archive.Entries.Select(x => x.FullName).ToArray());
+            Assert.AreEqual(jpeg.Length, archive.Entries[1].Length);
+        }
+
+        // 名前を変えただけのものは、削除の対象にしない
+        Assert.AreEqual(2, OriginalFiles.Count(result).Count);
+        using var writer = new StringWriter();
+        HtmlReport.Write(result, writer, "", []);
+        StringAssert.Contains(writer.ToString(), "拡張子を変更");
+    }
+
+    [TestMethod]
+    public void 圧縮し直しても小さくならない画像は_拡張子だけを揃える()
+    {
+        var jpeg = Samples.Image(ImageFormat.Jpeg);
+        WriteFile("a.jpeg", jpeg);
+        WriteZip("x.zip", CompressionLevel.NoCompression, ("a.jpeg", jpeg), ("b.png", Samples.Image(ImageFormat.Png, 400, 300)));
+        var config = new AppConfig { NormalizeExtensions = true, Rules = [new(), new() { Input = ImageFormat.Jpeg, Quality = 100 }] };
+        var result = Convert(config, Folder);
+        CollectionAssert.AreEqual(new[] { "a.jpg", "x.zip", "x_conv.zip" }, FileNames());
+        CollectionAssert.AreEqual(jpeg, File.ReadAllBytes(Path.Combine(Folder, "a.jpg")));
+        Assert.AreEqual(2, result.Count(ItemStatus.Renamed));
+        using var archive = ZipFile.OpenRead(Path.Combine(Folder, "x_conv.zip"));
+        CollectionAssert.AreEqual(new[] { "a.jpg", "b.jpg" }, archive.Entries.Select(x => x.FullName).ToArray());
+        Assert.AreEqual(jpeg.Length, archive.Entries[0].Length);
     }
 
     [TestMethod]

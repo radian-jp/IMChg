@@ -41,8 +41,11 @@ public class AppConfig
     /// <summary>圧縮ファイル（ZIP、7z、RAR）内を対象にする</summary>
     public bool IncludeZip { get; set; } = true;
 
-    /// <summary>ファイルサイズが減らない場合は変換しない</summary>
+    /// <summary>画像のファイルサイズが減らない場合は変換しない</summary>
     public bool SkipIfNotSmaller { get; set; } = true;
+
+    /// <summary>圧縮ファイルを作り直しても、全体のサイズが減らない場合は、変換前のままにする</summary>
+    public bool SkipArchiveIfNotSmaller { get; set; } = true;
 
     /// <summary>作り直した ZIP を無圧縮にする</summary>
     public bool StoreZip { get; set; } = true;
@@ -58,6 +61,9 @@ public class AppConfig
 
     /// <summary>アニメーションと複数ページの画像は変換しない</summary>
     public bool SkipMultiFrame { get; set; } = true;
+
+    /// <summary>出力形式と同じ形式の画像も、拡張子を変換ルールに揃える（名前だけを変える）</summary>
+    public bool NormalizeExtensions { get; set; }
 
     /// <summary>変換後のファイルの日時を、元のファイルに合わせる</summary>
     public bool KeepTimestamp { get; set; } = true;

@@ -19,7 +19,7 @@ public class ArchiveTests : TestBase
     public void ソリッドの7zをZIPにし_削除すると7zだけがなくなる()
     {
         WriteFile("x.7z", Solid7z);
-        var result = Convert(new AppConfig { SkipIfNotSmaller = false }, Folder);
+        var result = Convert(new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false }, Folder);
         Assert.AreEqual(20, result.Count(ItemStatus.Converted), string.Join("\n", result.Plan.Units.Select(x => x.Message)));
         CollectionAssert.AreEqual(new[] { "x.7z", "x.zip" }, FileNames());
 
@@ -61,7 +61,7 @@ public class ArchiveTests : TestBase
         var text = new byte[17 << 20]; // メモリに置かずにコピーする大きさ
         new Random(1).NextBytes(text);
         WriteFile("x.rar", Rar(solid, 0, 0, (@"写真\表示ソフト能力.png", Png), ("大きいｱｲｳ.dat", text), ("予定.png", Png)));
-        var result = Convert(new AppConfig { SkipIfNotSmaller = false }, Folder);
+        var result = Convert(new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false }, Folder);
         Assert.AreEqual(2, result.Count(ItemStatus.Converted), string.Join("\n", result.Plan.Units.Select(x => x.Message)));
 
         using var archive = ZipFile.OpenRead(Path.Combine(Folder, "x.zip"));
@@ -79,7 +79,7 @@ public class ArchiveTests : TestBase
         WriteFile("x.rar", Rar(false, 0, 0, ("a.png", Png)));
         WriteFile("x.7z", Solid7z);
         var zip = WriteFile("x.zip", [1, 2, 3]);
-        Convert(new AppConfig { SkipIfNotSmaller = false, IncludeZip = true }, Path.Combine(Folder, "x.rar"), Path.Combine(Folder, "x.7z"));
+        Convert(new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false, IncludeZip = true }, Path.Combine(Folder, "x.rar"), Path.Combine(Folder, "x.7z"));
         CollectionAssert.AreEqual(new[] { "x.7z", "x.rar", "x.zip", "x_conv(2).zip", "x_conv.zip" }, FileNames());
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(zip));
     }
@@ -90,7 +90,7 @@ public class ArchiveTests : TestBase
         var broken = Encoding.ASCII.GetBytes("画像ではない");
         WriteFile("x.rar", Rar(true, 0, 0, ("a.png", broken), ("b.png", Png)));
         WriteFile("y.rar", Rar(true, 0, 0, ("a.png", broken)));
-        var result = Convert(new AppConfig { SkipIfNotSmaller = false }, Folder);
+        var result = Convert(new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false }, Folder);
         // y.rar は、変換できた画像がないため作らない
         CollectionAssert.AreEqual(new[] { "x.rar", "x.zip", "y.rar" }, FileNames());
         using var archive = ZipFile.OpenRead(Path.Combine(Folder, "x.zip"));
@@ -125,7 +125,7 @@ public class ArchiveTests : TestBase
         var rar = Rar(false, 0, 0, ("a.png", Png));
         rar[^30] ^= 0x55;
         WriteFile("sub/y.rar", rar);
-        var result = Convert(new AppConfig { SkipIfNotSmaller = false }, Path.GetDirectoryName(path)!);
+        var result = Convert(new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false }, Path.GetDirectoryName(path)!);
         Assert.IsTrue(result.Plan.Units.All(x => x.Status == ItemStatus.Failed));
         Assert.AreEqual(2, result.Plan.Units.Count);
         Assert.AreEqual(2, Directory.GetFiles(Path.GetDirectoryName(path)!).Length);

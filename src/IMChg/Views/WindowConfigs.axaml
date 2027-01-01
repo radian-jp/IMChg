@@ -56,7 +56,10 @@
                 <TextBlock Classes="group" Text="変換する画像" />
                 <StackPanel Classes="check">
                     <CheckBox x:Name="skipNotSmaller" Content="画像のファイルサイズが減らない場合は変換しない" />
-                    <TextBlock Classes="note" Text="圧縮ファイル（ZIP、7z、RAR）は、作り直した ZIP 全体のサイズが減らない場合も、変換前のままにします。" />
+                </StackPanel>
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="skipArchiveNotSmaller" Content="圧縮ファイル全体のサイズが減らない場合は変換しない" />
+                    <TextBlock Classes="note" Text="圧縮ファイル（ZIP、7z、RAR）は、作り直した ZIP 全体のサイズが減らない場合、中の画像が小さくなっていても、変換前のままにします。" />
                 </StackPanel>
                 <StackPanel Classes="check">
                     <CheckBox x:Name="skipTransparent" Content="透過のある画像は JPEG に変換しない" />
@@ -71,6 +74,10 @@
                 <StackPanel Classes="check">
                     <CheckBox x:Name="storeZip" Content="再構築後の ZIP を無圧縮にする" />
                     <TextBlock Classes="note" Text="オフにすると、BMP、TIFF と画像以外のファイルを圧縮します。JPEG などは、圧縮してもほとんど小さくならないため、いつも無圧縮です。" />
+                </StackPanel>
+                <StackPanel Classes="check">
+                    <CheckBox x:Name="normalizeExtensions" Content="変換後と同じ形式の画像も、拡張子を変換ルールに揃える" />
+                    <TextBlock Classes="note" Text="例: JPEG に変換するルールの拡張子が .jpg の場合、すでにある .jpeg のファイルも .jpg にします。画像は変換せず、名前だけを変えます。圧縮ファイルの中は、ほかに変換する画像がある場合だけ揃えます。&#10;注意: 元のファイルの名前を直接変えるため、変換後に「削除しない」を選んでも、元の名前には戻りません。" />
                 </StackPanel>
                 <StackPanel Classes="check">
                     <CheckBox x:Name="keepTimestamp" Content="変換後のファイルの日時を、変換前のファイルに合わせる" />

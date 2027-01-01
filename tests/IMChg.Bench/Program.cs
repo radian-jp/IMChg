@@ -21,7 +21,7 @@ if (File.Exists(source))
     Directory.CreateDirectory(work);
     var archive = Path.Combine(work, Path.GetFileName(source));
     File.Copy(source, archive, true);
-    var config = new AppConfig { SkipIfNotSmaller = false, Rules = [new(), new() { Input = ImageFormat.Bmp }] };
+    var config = new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false, Rules = [new(), new() { Input = ImageFormat.Bmp }] };
     var plan = PlanBuilder.Build([archive], config, default);
     NameResolver.Assign(plan, config.Suffix);
     var cpu = Process.GetCurrentProcess().TotalProcessorTime;
@@ -58,7 +58,7 @@ foreach (var useZip in avif ? new[] { false } : [false, true])
             foreach (var file in Directory.GetFiles(source))
                 File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
 
-        var config = new AppConfig { Threads = threads, SkipIfNotSmaller = false };
+        var config = new AppConfig { Threads = threads, SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false };
         if (avif)
             config.Rules = [new() { Output = ImageFormat.Avif, Quality = 75 }];
         var plan = PlanBuilder.Build([useZip ? zip : folder], config, default);

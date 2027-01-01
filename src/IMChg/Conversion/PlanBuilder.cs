@@ -98,7 +98,7 @@ internal sealed class PlanBuilder
                 _archives.Add((file, moveSubfolder));
             return;
         }
-        if (FindRule(file.Name) is not { } rule)
+        if ((FindRule(file.Name) ?? FindRenameRule(file.Name)) is not { } rule)
             return;
 
         var folder = file.DirectoryName!;
@@ -109,11 +109,13 @@ internal sealed class PlanBuilder
             _plan.Units.Add(unit);
         }
 
-        var replaces = ReplacesSource(rule, file.Name);
+        var renameOnly = FindRule(file.Name) == null;
+        var replaces = !renameOnly && ReplacesSource(rule, file.Name);
         var item = new PlanItem(unit, scope, file.Name, file.Length, rule)
         {
             MoveSubfolder = moveSubfolder,
             ReplacesSource = replaces,
+            IsRenameOnly = renameOnly,
             OutputName = replaces ? NameResolver.MakeUnique(file.Name, _config.Suffix, scope.Taken) : ""
         };
         unit.Items.Add(item);
@@ -122,6 +124,17 @@ internal sealed class PlanBuilder
 
     private ConversionRule? FindRule(string name)
         => ImageFormats.FromExtension(Path.GetExtension(name)) is { } format ? _rules.GetValueOrDefault(format) : null;
+
+    /// <summary>変換はしないが、拡張子だけを揃える場合の、基準にするルール。同じ形式に出力するルールが複数ある場合は、先頭のものを使う</summary>
+    private ConversionRule? FindRenameRule(string name)
+    {
+        var extension = Path.GetExtension(name);
+        return _config.NormalizeExtensions && ImageFormats.FromExtension(extension) is { } format
+            && _config.Rules.FirstOrDefault(x => x.Output == format) is { } rule
+            && !rule.Extension.Equals(extension, StringComparison.OrdinalIgnoreCase)
+                ? rule
+                : null;
+    }
 
     /// <summary>同じ形式で、拡張子も同じ場合は、変換後の名前が元のファイルと同じになる</summary>
     private static bool ReplacesSource(ConversionRule rule, string name)
@@ -205,20 +218,23 @@ internal sealed class PlanBuilder
                 scopes[key] = scope = new NameScope(Path.Combine(file.FullName, key.TrimStart('\\')));
             scope.Taken.Add(name);
 
-            if (name.StartsWith("._") || FindRule(name) is not { } rule)
+            if (name.StartsWith("._") || (FindRule(name) ?? FindRenameRule(name)) is not { } rule)
                 continue;
-            var replaces = ReplacesSource(rule, name);
+            var renameOnly = FindRule(name) == null;
+            var replaces = !renameOnly && ReplacesSource(rule, name);
             var item = new PlanItem(unit, scope, name, entry.Length, rule)
             {
                 EntryIndex = i,
                 ReplacesSource = replaces,
+                IsRenameOnly = renameOnly,
                 OutputName = replaces ? name : ""
             };
             unit.Items.Add(item);
             scope.Items.Add(item);
         }
 
-        if (unit.Items.Count == 0)
+        // 拡張子を揃えるためだけに、圧縮ファイルを作り直すことはしない
+        if (unit.Items.All(x => x.IsRenameOnly))
             return (null, []);
         if (archive.Problem is { } problem)
             throw new NotSupportedException(problem);

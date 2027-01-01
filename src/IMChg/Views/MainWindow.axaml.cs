@@ -330,8 +330,18 @@ public partial class MainWindow : Window
 
         var (before, after) = result.GetSizes();
         var summary = $"{(result.Canceled ? "中断しました" : "変換が終わりました")}（変換 {result.Count(ItemStatus.Converted):#,0} 件、" +
+            (result.Count(ItemStatus.Renamed) is > 0 and var renamed ? $"拡張子の変更 {renamed:#,0} 件、" : "") +
             $"{SizeText.Format(before)} → {SizeText.Format(after)}）";
         statusText.Text = summary + "。";
+
+        // 登録していたファイルの名前を変えた場合は、一覧も新しい名前にする
+        var names = result.Plan.Units.Where(x => !x.IsArchive).SelectMany(x => x.Items).Where(x => x.Status == ItemStatus.Renamed)
+            .ToDictionary(x => x.SourcePath, x => x.OutputPath, StringComparer.OrdinalIgnoreCase);
+        if (_files.Any(x => names.ContainsKey(x.Path)))
+        {
+            ShowFiles(FileRow.Merge([], _files.Select(x => names.TryGetValue(x.Path, out var path) ? FileRow.Create(path) : x).OfType<FileRow>()));
+            statusText.Text = summary + "。";
+        }
 
         var (count, size) = OriginalFiles.Count(result);
         if (count == 0)

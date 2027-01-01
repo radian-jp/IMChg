@@ -158,6 +158,12 @@ internal sealed class ConversionEngine
         Begin(item, worker);
         try
         {
+            if (item.IsRenameOnly)
+            {
+                Rename(item);
+                End(item, worker, item.Status, item.OutputSize);
+                return;
+            }
             var source = new FileInfo(item.SourcePath);
             var (created, modified) = (source.CreationTimeUtc, source.LastWriteTimeUtc);
             ConvertOutcome outcome;
@@ -172,6 +178,8 @@ internal sealed class ConversionEngine
                     item.SourceTime = modified;
                 }
                 (item.Status, item.Message) = (outcome.Status, outcome.Message);
+                if (CanRenameInstead(item, outcome.Status))
+                    Rename(item);
             }
         }
         catch (OperationCanceledException)
@@ -183,6 +191,18 @@ internal sealed class ConversionEngine
             (item.Status, item.Message) = (ItemStatus.Failed, ex.Message);
         }
         End(item, worker, item.Status, item.OutputSize);
+    }
+
+    /// <summary>変換しなかった場合に、代わりに拡張子だけを揃えるか。JPEG → JPEG などの同じ形式で、拡張子が変わる場合だけ</summary>
+    private bool CanRenameInstead(PlanItem item, ItemStatus status)
+        => _config.NormalizeExtensions && status is (ItemStatus.NotSmaller or ItemStatus.Skipped)
+            && item.Rule.Input == item.Rule.Output && !item.ReplacesSource;
+
+    /// <summary>中身は変わらず、名前も戻せるため、コピーは作らない。すでにあるファイルは上書きしない</summary>
+    private static void Rename(PlanItem item)
+    {
+        File.Move(item.SourcePath, item.OutputPath);
+        (item.Status, item.Message, item.OutputSize) = (ItemStatus.Renamed, "", item.Size);
     }
 
     /// <summary>途中で終了しても不完全なファイルが残らないよう、別の名前で書いてから名前を変える。すでにあるファイルは上書きしない</summary>
@@ -221,6 +241,12 @@ internal sealed class ConversionEngine
     private void End(PlanItem item, int worker, ItemStatus status, long outputSize)
     {
         Progress.Current[worker] = null;
+        Count(item, status, outputSize);
+    }
+
+    /// <summary>進行状況に、終わったものとして加える</summary>
+    private void Count(PlanItem item, ItemStatus status, long outputSize)
+    {
         if (status == ItemStatus.Pending)
             return;
 
@@ -265,7 +291,7 @@ internal sealed class ConversionEngine
             {
                 VerifyZip(unit, tempPath);
                 var size = new FileInfo(tempPath).Length;
-                if (_config.SkipIfNotSmaller && size >= unit.ArchiveSize)
+                if (_config.SkipArchiveIfNotSmaller && size >= unit.ArchiveSize)
                 {
                     File.Delete(tempPath);
                     unit.Status = ItemStatus.NotSmaller;
@@ -305,7 +331,7 @@ internal sealed class ConversionEngine
         foreach (var (item, status, message, size) in outcomes)
         {
             // ZIP を作れなかった場合は、変換できていても結果は残らない
-            var lost = status == ItemStatus.Converted && unit.Status != ItemStatus.Converted;
+            var lost = status is (ItemStatus.Converted or ItemStatus.Renamed) && unit.Status != ItemStatus.Converted;
             item.Status = lost ? unit.Status : status;
             item.Message = lost ? "ZIP を作らなかったため、変換していません" : message;
             item.OutputSize = lost ? 0 : size;
@@ -331,10 +357,20 @@ internal sealed class ConversionEngine
         ZipArchive? output = null;
         try
         {
-            foreach (var entry in source.Read())
+            foreach (var sourceEntry in source.Read())
             {
+                var entry = sourceEntry;
                 _token.ThrowIfCancellationRequested();
-                if (targets.TryGetValue(entry.Index, out var item))
+                targets.TryGetValue(entry.Index, out var item);
+                if (item is { IsRenameOnly: true })
+                {
+                    // 新しい名前で、変換しない項目と同じようにコピーする
+                    outcomes.Add((item, ItemStatus.Renamed, "", item.Size));
+                    Count(item, ItemStatus.Renamed, item.Size);
+                    entry = WithOutputName(entry, item);
+                    item = null;
+                }
+                if (item != null)
                 {
                     var input = ReadEntry(source, entry);
                     pending.Enqueue(new(entry, item, EnqueueEntry(entry, item, input, source.IsSequential), source.IsSequential ? input : null));
@@ -398,15 +434,23 @@ internal sealed class ConversionEngine
             {
                 if (outcome.Status == ItemStatus.Pending)
                     throw new OperationCanceledException();
-                outcomes.Add((next.Item!, outcome.Status, outcome.Message, outcome.Data?.Length ?? 0));
+                if (CanRenameInstead(next.Item!, outcome.Status))
+                {
+                    outcomes.Add((next.Item!, ItemStatus.Renamed, "", next.Entry.Length));
+                    next = next with { Entry = WithOutputName(next.Entry, next.Item!) };
+                }
+                else
+                {
+                    outcomes.Add((next.Item!, outcome.Status, outcome.Message, outcome.Data?.Length ?? 0));
+                }
             }
 
             if (outcome?.Data is { } data)
             {
                 hasConverted = true;
                 output ??= CreateOutput();
-                var name = ArchiveSource.Split(next.Entry.FullName).Folder + next.Item!.OutputName;
-                using var stream = CreateEntry(output, next.Entry, name, next.Item.Rule.Output).Open();
+                var name = WithOutputName(next.Entry, next.Item!).FullName;
+                using var stream = CreateEntry(output, next.Entry, name, next.Item!.Rule.Output).Open();
                 stream.Write(data.Span);
             }
             else if (original != null)
@@ -435,6 +479,9 @@ internal sealed class ConversionEngine
             return archive;
         }
     }
+
+    private static ArchiveItem WithOutputName(ArchiveItem entry, PlanItem item)
+        => entry with { FullName = ArchiveSource.Split(entry.FullName).Folder + item.OutputName };
 
     /// <param name="keepsInput">変換した後も、変換前のデータを残す</param>
     private Task<ConvertOutcome> EnqueueEntry(ArchiveItem entry, PlanItem item, NativeBuffer input, bool keepsInput)

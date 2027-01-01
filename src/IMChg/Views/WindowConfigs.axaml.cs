@@ -38,9 +38,11 @@ public partial class WindowConfigs : Window
     private void ShowConfig(AppConfig config)
     {
         skipNotSmaller.IsChecked = config.SkipIfNotSmaller;
+        skipArchiveNotSmaller.IsChecked = config.SkipArchiveIfNotSmaller;
         skipTransparent.IsChecked = config.SkipTransparent;
         skipMultiFrame.IsChecked = config.SkipMultiFrame;
         storeZip.IsChecked = config.StoreZip;
+        normalizeExtensions.IsChecked = config.NormalizeExtensions;
         keepTimestamp.IsChecked = config.KeepTimestamp;
         suffix.Text = config.Suffix;
         threads.Value = config.Threads;
@@ -73,9 +75,11 @@ public partial class WindowConfigs : Window
         }
 
         _config.SkipIfNotSmaller = skipNotSmaller.IsChecked == true;
+        _config.SkipArchiveIfNotSmaller = skipArchiveNotSmaller.IsChecked == true;
         _config.SkipTransparent = skipTransparent.IsChecked == true;
         _config.SkipMultiFrame = skipMultiFrame.IsChecked == true;
         _config.StoreZip = storeZip.IsChecked == true;
+        _config.NormalizeExtensions = normalizeExtensions.IsChecked == true;
         _config.KeepTimestamp = keepTimestamp.IsChecked == true;
         _config.Suffix = suffix.Text!;
         _config.Threads = (int)(threads.Value ?? 0);

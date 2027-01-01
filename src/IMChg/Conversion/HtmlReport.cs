@@ -54,6 +54,8 @@ internal static class HtmlReport
         writer.Write($"<div class=sub>{result.Started:yyyy/MM/dd HH:mm:ss} 開始、所要時間 {SizeText.Format(result.Elapsed)}、{result.Threads} スレッド</div><div class=cards>");
         Card("変換した画像", $"{converted:#,0} 件");
         Card("変換しなかった画像", $"{notSmaller + skipped:#,0} 件");
+        if (result.Count(ItemStatus.Renamed) is > 0 and var renamed)
+            Card("拡張子を揃えた画像", $"{renamed:#,0} 件");
         Card("失敗", $"{failed:#,0} 件");
         if (pending > 0)
             Card("未処理", $"{pending:#,0} 件");
@@ -89,14 +91,16 @@ internal static class HtmlReport
                 var (mark, text) = item.Status switch
                 {
                     ItemStatus.Converted => ('c', "変換"),
+                    ItemStatus.Renamed => ('c', "拡張子を変更"),
                     ItemStatus.NotSmaller => ('s', "サイズが減らない"),
                     ItemStatus.Skipped => ('s', "対象外"),
                     ItemStatus.Failed => ('f', "失敗"),
                     _ => ('p', "未処理")
                 };
                 var done = item.Status == ItemStatus.Converted;
+                var outputName = item.Status is ItemStatus.Converted or ItemStatus.Renamed ? item.OutputName : "";
                 var folder = unit.IsArchive && item.Scope.Folder.Length > unit.Path.Length ? item.Scope.Folder[(unit.Path.Length + 1)..] : "";
-                writer.Write($"<tr class=r{mark}><td>{Encode(Path.Combine(folder, item.SourceName))}<td>{(done ? Encode(item.OutputName) : "")}<td class=n>{SizeText.Format(item.Size)}");
+                writer.Write($"<tr class=r{mark}><td>{Encode(Path.Combine(folder, item.SourceName))}<td>{Encode(outputName)}<td class=n>{SizeText.Format(item.Size)}");
                 writer.Write($"<td class=n>{(done ? SizeText.Format(item.OutputSize) : "")}<td class=n>{(done && item.Size > 0 ? $"{item.OutputSize * 100.0 / item.Size:0.0}%" : "")}");
                 writer.Write($"<td><span class={mark}>{text}</span>{(item.Message.Length > 0 ? "<br>" + Encode(item.Message) : "")}</tr>");
             }

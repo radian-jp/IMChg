@@ -7,6 +7,9 @@ public enum ItemStatus
     /// <summary>まだ処理していない（中断した場合を含む）</summary>
     Pending,
     Converted,
+
+    /// <summary>中身はそのままで、拡張子だけを変えた</summary>
+    Renamed,
     NotSmaller,
     Skipped,
     Failed
@@ -38,6 +41,9 @@ internal sealed class PlanItem(WorkUnit unit, NameScope scope, string sourceName
     /// 元のファイルを削除か移動したときに、元の名前に直す
     /// </summary>
     public bool ReplacesSource { get; init; }
+
+    /// <summary>変換せず、拡張子だけを変える。<see cref="Rule"/> は、揃える拡張子を決めるルール</summary>
+    public bool IsRenameOnly { get; init; }
 
     public string SourcePath => Path.Combine(Scope.Folder, SourceName);
     public string OutputPath => Path.Combine(Scope.Folder, OutputName);
