@@ -129,11 +129,18 @@ public class UiTests : TestBase
         await Capture(about, "about");
         about.Close();
 
-        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, config);
+        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, 3, config);
         originals.Show();
         await Capture(originals, "originals");
         Assert.IsTrue(originals.FindControl<RadioButton>("keepRadio")!.IsChecked);
         originals.Close();
+
+        var renamed = new WindowOriginals("変換が終わりました", 0, 0, 3, config);
+        renamed.Show();
+        await Capture(renamed, "originals_renamed");
+        Assert.IsFalse(renamed.FindControl<RadioButton>("deleteRadio")!.IsVisible);
+        Assert.IsTrue(renamed.FindControl<RadioButton>("undoRadio")!.IsVisible);
+        renamed.Close();
 
         for (var i = 0; i < 12; i++)
             WriteFile($@"作品{i}\{i}.png", Samples.Image(ImageFormat.Png));

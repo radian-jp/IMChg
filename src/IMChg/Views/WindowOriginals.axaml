@@ -15,7 +15,7 @@
         <TextBlock x:Name="questionText" FontWeight="Bold" TextWrapping="Wrap" />
         <RadioButton x:Name="keepRadio" GroupName="action" IsChecked="True">
             <StackPanel>
-                <TextBlock Text="削除しない" />
+                <TextBlock x:Name="keepText" Text="削除しない" />
                 <TextBlock x:Name="keepNote" Classes="note" />
             </StackPanel>
         </RadioButton>
@@ -31,10 +31,17 @@
                 <TextBlock Classes="note" Text="フォルダの構成を保って移動し、ZIP は元の名前に置き換えます。7z と RAR は、ZIP になります。" />
             </StackPanel>
         </RadioButton>
-        <Grid Margin="28,0,0,0" ColumnDefinitions="*,Auto">
+        <Grid x:Name="folderGrid" Margin="28,0,0,0" ColumnDefinitions="*,Auto">
             <TextBox x:Name="folderBox" PlaceholderText="移動先のフォルダ" />
             <Button Grid.Column="1" Margin="6,0,0,0" Click="OnBrowseClick" Content="参照…" />
         </Grid>
+        <RadioButton x:Name="undoRadio" GroupName="action">
+            <StackPanel>
+                <TextBlock Text="変換を取り消す" />
+                <TextBlock x:Name="undoNote" Classes="note" />
+            </StackPanel>
+        </RadioButton>
+        <TextBlock Classes="note" Text="変換後の画像を確かめてから選べます。この画面を閉じた後は、取り消せません。" />
         <TextBlock x:Name="errorText" Foreground="#FF9A9A" IsVisible="False" TextWrapping="Wrap" />
         <Button
             x:Name="okButton"

@@ -325,6 +325,52 @@ public class ConversionTests : TestBase
     }
 
     [TestMethod]
+    public void 変換を取り消すと_すべて変換前の状態に戻る()
+    {
+        var (png, jpeg) = (Samples.Image(ImageFormat.Png), Samples.Image(ImageFormat.Jpeg));
+        WriteFile("a.png", png);
+        WriteFile("b.jpeg", jpeg);
+        WriteFile("c.bmp", Samples.Image(ImageFormat.Bmp));
+        WriteFile("c.jpg", jpeg); // 名前が重複する、すでにあるファイル
+        WriteFile("s/d.webp", Samples.Image(ImageFormat.WebP)); // 同じ形式での圧縮し直し
+        WriteZip("x.zip", CompressionLevel.NoCompression, ("p.png", png), ("q.jpeg", jpeg));
+        string[] Snapshot() => [.. Directory.GetFiles(Folder, "*", SearchOption.AllDirectories).Order()
+            .Select(x => $"{x} {File.GetLastWriteTimeUtc(x):O} {System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(x)))}")];
+
+        var before = Snapshot();
+        var result = Convert(new AppConfig
+        {
+            SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false, NormalizeExtensions = true,
+            Rules = [new(), new() { Input = ImageFormat.Bmp }, new() { Input = ImageFormat.WebP, Output = ImageFormat.WebP }]
+        }, Folder);
+        Assert.AreEqual((4, 2), (result.Count(ItemStatus.Converted), result.Count(ItemStatus.Renamed)));
+        Assert.AreEqual(before.Length + 4, Snapshot().Length);
+
+        var undone = OriginalFiles.Undo(result);
+        Assert.AreEqual(0, undone.Errors.Count);
+        Assert.AreEqual(5, undone.Done);
+        CollectionAssert.AreEqual(before, Snapshot());
+    }
+
+    [TestMethod]
+    public void 取り消すときに_失われる画像があれば残す()
+    {
+        var png = Samples.Image(ImageFormat.Png);
+        foreach (var name in new[] { "a.png", "b.png", "c.png" })
+            WriteFile(name, png);
+        WriteFile("d.jpeg", Samples.Image(ImageFormat.Jpeg));
+        var result = Convert(new AppConfig { SkipIfNotSmaller = false, NormalizeExtensions = true }, Folder);
+        File.Delete(Path.Combine(Folder, "a.png")); // 変換前のファイルがない
+        WriteFile("b.jpg", [1]); // 変換後のファイルが変わった
+        WriteFile("d.jpeg", [2]); // 元の名前が使われている
+
+        var undone = OriginalFiles.Undo(result);
+        CollectionAssert.AreEqual(new[] { "a.jpg", "b.jpg", "b.png", "c.png", "d.jpeg", "d.jpg" }, FileNames());
+        CollectionAssert.AreEqual(new byte[] { 2 }, File.ReadAllBytes(Path.Combine(Folder, "d.jpeg")));
+        Assert.AreEqual((1, 3), (undone.Done, undone.Errors.Count));
+    }
+
+    [TestMethod]
     public void 同じ形式の圧縮し直しは_削除すると元の名前になる()
     {
         var path = WriteFile("a.jpeg", Samples.Image(ImageFormat.Jpeg));

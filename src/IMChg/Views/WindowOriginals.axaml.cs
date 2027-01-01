@@ -17,13 +17,25 @@ public partial class WindowOriginals : Window
     /// <summary>デザイン画面用</summary>
     public WindowOriginals() => InitializeComponent();
 
-    public WindowOriginals(string summary, int count, long size, AppConfig config) : this()
+    /// <param name="count">変換できた、変換前のファイルの数</param>
+    /// <param name="renamed">拡張子だけを変えた画像の数</param>
+    public WindowOriginals(string summary, int count, long size, int renamed, AppConfig config) : this()
     {
         _config = config;
         summaryText.Text = summary;
         questionText.Text = $"変換できた、変換前のファイル {count:#,0} 件（{SizeText.Format(size)}）をどうしますか？";
         keepNote.Text = $"作り直した ZIP は、名前に「{config.Suffix}」を付けて残します。7z と RAR は、拡張子だけが変わります。";
         deleteNote.Text = (config.UseRecycleBin ? "ごみ箱に移し、" : "完全に削除し（元には戻せません）、") + "変換後の ZIP を元の名前に置き換えます。";
+        undoNote.Text = string.Join("", [
+            count > 0 ? "変換後のファイルを削除して、変換前の状態に戻します。" : "",
+            renamed > 0 ? "拡張子を変えた画像は、元の名前に戻します。" : ""]);
+        if (count == 0)
+        {
+            // 拡張子を変えただけで、削除や移動をするものがない
+            questionText.Text = $"拡張子を変えた画像 {renamed:#,0} 件をどうしますか？";
+            keepText.Text = "このままにする";
+            keepNote.IsVisible = deleteRadio.IsVisible = moveRadio.IsVisible = folderGrid.IsVisible = false;
+        }
         folderBox.Text = config.MoveFolder;
         // TextChanged は、最初の値を入れただけでも後から発生するため、利用者が欄を選んだときに切り替える
         folderBox.GotFocus += (_, _) => moveRadio.IsChecked = true;
@@ -43,7 +55,7 @@ public partial class WindowOriginals : Window
     {
         if (moveRadio.IsChecked != true)
         {
-            Close(deleteRadio.IsChecked == true ? OriginalAction.Delete : OriginalAction.Keep);
+            Close(deleteRadio.IsChecked == true ? OriginalAction.Delete : undoRadio.IsChecked == true ? OriginalAction.Undo : OriginalAction.Keep);
             return;
         }
 

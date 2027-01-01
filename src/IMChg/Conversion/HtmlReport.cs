@@ -68,7 +68,7 @@ internal static class HtmlReport
         }
         if (originals.Length > 0)
             writer.Write($"<div class=note>{Encode(originals)}</div>");
-        Errors("処理できなかった、変換前のファイル", originalErrors);
+        Errors("処理できなかったファイル", originalErrors);
         Errors("調べられなかったもの", result.Plan.Errors);
 
         writer.Write("<div class=filter>表示: <label><input type=checkbox value=c checked> 変換</label><label><input type=checkbox value=s checked> 対象外</label>" +

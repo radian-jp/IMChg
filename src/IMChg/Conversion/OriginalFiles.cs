@@ -7,7 +7,10 @@ public enum OriginalAction
     /// <summary>削除しない</summary>
     Keep,
     Delete,
-    Move
+    Move,
+
+    /// <summary>変換を取り消す（<see cref="OriginalFiles.Undo"/>）</summary>
+    Undo
 }
 
 /// <summary>
@@ -54,7 +57,7 @@ internal static class OriginalFiles
     public static Result Process(ConversionResult result, OriginalAction action, string moveFolder, bool useRecycleBin, IProgress<(int, int)>? progress = null)
     {
         var errors = new List<(string, string)>();
-        if (action == OriginalAction.Keep)
+        if (action is OriginalAction.Keep or OriginalAction.Undo)
             return new(0, errors);
 
         var all = GetTargets(result);
@@ -102,6 +105,64 @@ internal static class OriginalFiles
             }
             processed += chunk.Length;
             progress?.Report((processed, all.Count));
+        }
+        return new(done, errors);
+    }
+
+    /// <summary>圧縮ファイルの外で、拡張子だけを変えた画像</summary>
+    public static IEnumerable<PlanItem> GetRenamed(ConversionResult result)
+        => result.Plan.Units.Where(x => !x.IsArchive).SelectMany(x => x.Items).Where(x => x.Status == ItemStatus.Renamed);
+
+    /// <summary>
+    /// 変換を取り消す。変換後のファイルを削除し、拡張子を変えた画像は元の名前に戻す。
+    /// 変換前のファイルを処理する前だけ使える
+    /// </summary>
+    public static Result Undo(ConversionResult result, IProgress<(int, int)>? progress = null)
+    {
+        var errors = new List<(string, string)>();
+        var (targets, renamed) = (GetTargets(result), GetRenamed(result).ToList());
+        var (done, processed, total) = (0, 0, targets.Count + renamed.Count);
+
+        void Run(string path, Func<string?> action)
+        {
+            try
+            {
+                if (action() is { } error)
+                    errors.Add((path, error));
+                else
+                    done++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                errors.Add((path, ex.Message));
+            }
+            if (++processed % 50 == 0 || processed == total)
+                progress?.Report((processed, total));
+        }
+
+        foreach (var target in targets)
+        {
+            Run(target.Output, () =>
+            {
+                // 画像が失われないよう、変換前のファイルが残っている場合だけ削除する
+                var (source, output) = (new FileInfo(target.Source), new FileInfo(target.Output));
+                if (!source.Exists || source.Length != target.SourceSize || source.LastWriteTimeUtc != target.SourceTime)
+                    return "変換前のファイルがないか、変更されているため、変換後のファイルを残しました";
+                if (!output.Exists)
+                    return null;
+                if (output.Length != target.OutputSize)
+                    return "変換した後に変更されたため、残しました";
+                output.Delete();
+                return null;
+            });
+        }
+        foreach (var item in renamed)
+        {
+            Run(item.OutputPath, () =>
+            {
+                File.Move(item.OutputPath, item.SourcePath);
+                return null;
+            });
         }
         return new(done, errors);
     }

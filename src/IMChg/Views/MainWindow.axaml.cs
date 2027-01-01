@@ -335,8 +335,8 @@ public partial class MainWindow : Window
         statusText.Text = summary + "。";
 
         // 登録していたファイルの名前を変えた場合は、一覧も新しい名前にする
-        var names = result.Plan.Units.Where(x => !x.IsArchive).SelectMany(x => x.Items).Where(x => x.Status == ItemStatus.Renamed)
-            .ToDictionary(x => x.SourcePath, x => x.OutputPath, StringComparer.OrdinalIgnoreCase);
+        var registered = _files;
+        var names = OriginalFiles.GetRenamed(result).ToDictionary(x => x.SourcePath, x => x.OutputPath, StringComparer.OrdinalIgnoreCase);
         if (_files.Any(x => names.ContainsKey(x.Path)))
         {
             ShowFiles(FileRow.Merge([], _files.Select(x => names.TryGetValue(x.Path, out var path) ? FileRow.Create(path) : x).OfType<FileRow>()));
@@ -344,22 +344,28 @@ public partial class MainWindow : Window
         }
 
         var (count, size) = OriginalFiles.Count(result);
-        if (count == 0)
+        if (count == 0 && names.Count == 0)
             return;
 
-        var dialog = new WindowOriginals(summary, count, size, _config);
+        var dialog = new WindowOriginals(summary, count, size, names.Count, _config);
         var action = await dialog.ShowDialog<OriginalAction>(this);
         if (action == OriginalAction.Keep)
         {
-            await WriteReportAsync(result, reportPath, "変換前のファイルは、そのまま残しました。");
+            await WriteReportAsync(result, reportPath, count > 0 ? "変換前のファイルは、そのまま残しました。" : "");
             return;
         }
 
         SaveConfig();
-        var progress = new Progress<(int Done, int Total)>(x => statusText.Text = $"変換前のファイルを処理しています… {x.Done:#,0} / {x.Total:#,0}");
-        statusText.Text = "変換前のファイルを処理しています…";
-        var processed = await Task.Run(() => OriginalFiles.Process(result, action, _config.MoveFolder, _config.UseRecycleBin, progress));
-        var text = action == OriginalAction.Move
+        var isUndo = action == OriginalAction.Undo;
+        var working = isUndo ? "変換を取り消しています…" : "変換前のファイルを処理しています…";
+        var progress = new Progress<(int Done, int Total)>(x => statusText.Text = $"{working} {x.Done:#,0} / {x.Total:#,0}");
+        statusText.Text = working;
+        var processed = await Task.Run(() => isUndo
+            ? OriginalFiles.Undo(result, progress)
+            : OriginalFiles.Process(result, action, _config.MoveFolder, _config.UseRecycleBin, progress));
+        var text = isUndo
+            ? $"変換を取り消し、{processed.Done:#,0} 件を変換前の状態に戻しました。"
+            : action == OriginalAction.Move
             ? $"変換前のファイル {processed.Done:#,0} 件を、{_config.MoveFolder} に移動しました。"
             : $"変換前のファイル {processed.Done:#,0} 件を、{(_config.UseRecycleBin ? "ごみ箱に移しました" : "削除しました")}。";
         await WriteReportAsync(result, reportPath, text, processed.Errors);
@@ -367,13 +373,16 @@ public partial class MainWindow : Window
         // 遅れて届く進行状況で上書きされないよう、後から表示する
         Avalonia.Threading.Dispatcher.UIThread.Post(() => statusText.Text = text, Avalonia.Threading.DispatcherPriority.Background);
 
+        if (isUndo)
+            ShowFiles([.. registered.Select(x => !File.Exists(x.Path) && names.TryGetValue(x.Path, out var path) ? FileRow.Create(path) : x).OfType<FileRow>()]);
+
         // 登録していたファイルがなくなった場合は、一覧からも除く
         ShowFiles([.. _files.Where(x => Directory.Exists(x.Path) || File.Exists(x.Path))]);
         if (processed.Errors.Count > 0)
         {
             var errors = string.Join("\n", processed.Errors.Take(10).Select(x => $"{x.Path}\n　{x.Message}"));
             await MessageBoxWindow.ShowWarning(this,
-                $"{processed.Errors.Count:#,0} 件は処理できませんでした。すべての内容は、変換結果のファイルに書いてあります。\n\n{errors}", "変換前のファイル");
+                $"{processed.Errors.Count:#,0} 件は処理できませんでした。すべての内容は、変換結果のファイルに書いてあります。\n\n{errors}", isUndo ? "変換の取り消し" : "変換前のファイル");
         }
     }
 
