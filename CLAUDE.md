@@ -78,6 +78,8 @@ rsimage は、Exif（撮影日時、位置情報など）を引き継がず、1 
   全部使っても 1～2 割しか速くならない（Ryzen 7 5700X、1600×1200 の PNG → JPEG で、8 スレッドは毎秒 129 件、16 スレッドは 145 件）
 - rsimage の AVIF の圧縮は、内部で別のスレッドを使う。環境変数 `RAYON_NUM_THREADS` で、同じ数に制限している（`RsImage.LimitThreads`）
 - NativeAOT で発行するため、リフレクションに頼る書き方をしない（設定は `AppConfigJsonContext`、画面はコンパイル済みバインディング）
+- `DataGrid` は、列の自動生成、並べ替え、文字列以外の `DataGridTextColumn` を使わない（リフレクションに頼るため、発行した exe で動かないことがある）。
+  発行時の警告は csproj の `NoWarn` で隠している。DataGrid を更新したら、`-p:TrimmerSingleWarn=false` を付けて発行し、内訳を確認する
 - 画像のデータは、GC の負担を避けるため `NativeBuffer` で扱う
 - 既存ユーザーの設定ファイルは、項目を変更しても読めるようにする。使えない値は `AppConfig.Normalize` で直す
 - 設定を増やすときは、`AppConfig` と `WindowConfigs` に加える

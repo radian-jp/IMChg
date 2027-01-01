@@ -16,6 +16,9 @@
     <Platforms>AnyCPU;x64</Platforms>
     <!-- dotnet publish で NativeAOT の exe を出力する -->
     <PublishAot>true</PublishAot>
+    <!-- Avalonia.Controls.DataGrid の中の警告（列の自動生成、並べ替え、型の変換でリフレクションを使うため）。IMChg では、列をすべて XAML に書き、
+         並べ替えを無効にし、文字列だけを表示するため、影響しない。IMChg 自身のコードの警告は、別の番号なので表示される -->
+    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
