@@ -12,7 +12,8 @@ Windows 用の画像形式の変換ツール。PNG など、サイズの大き�
   - `Views`: 画面。全体の流れは `MainWindow.ConvertAsync`
   - `native`: `rsimage.dll` と `dav1d.dll`。IMV.Avalonia の `src/RadianTools.UI.Avalonia` にあるものを、そのままコピーする。ここではビルドしない
 - `tests/IMChg.Tests`: 自動テスト（MSTest）。画像は `Samples.cs` がコードで作る
-- `tests/IMChg.Bench`: スレッド数ごとの速さの測定
+- `tests/IMChg.Bench`: スレッド数ごとの速さと、圧縮ファイル 1 つの速さの測定
+- `DECISIONS.md`: ライブラリの選択などの判断と理由。検討し直す前に読み、新しく判断したら（採用しなかった場合も）、合う分類の一番上に追記する
 
 共通部品は、IMV.Avalonia を参照せず、必要なものだけをコピーしている（単独でビルドできるように。SQLite などの依存も増やさない）。
 
@@ -56,7 +57,16 @@ Windows 用の画像形式の変換ツール。PNG など、サイズの大き�
 
 - UTF-8 と記録されていない名前は、Shift_JIS として読む。作り直すと UTF-8 になる
 - 変換しない項目もすべて残す。CRC を確かめ、1 つでも壊れていれば、その ZIP は作り直さない
-- パスワード付きの ZIP と、ZIP の中の ZIP は対象外
+- パスワード付きの圧縮ファイルと、圧縮ファイルの中の圧縮ファイルは対象外
+
+### 7z と RAR
+
+- 変換後は ZIP にする（`x.7z` → `x.zip`）。`x.zip` がすでにある場合だけ、付加する名前を付ける
+- 「削除する」「別フォルダに移動」では、元の 7z か RAR だけを処理し、ZIP の名前は変えない
+- **前から順に 1 回だけ読む**（`ArchiveSource.IsSequential`）。ソリッド形式は、読み直すと件数の 2 乗で遅くなる
+- Unicode の名前を持たない古い RAR は、ZIP と同じく Shift_JIS として読む
+- 分割された RAR と、リンクなどを含む RAR は対象外
+- **SharpCompress は 1.0.0 に更新しない**（ソリッドの 7z が非常に遅い）。理由は DECISIONS.md
 
 ### 変換で失われるもの
 
@@ -75,7 +85,6 @@ rsimage は、Exif（撮影日時、位置情報など）を引き継がず、1 
 ## 方針
 
 - 対象は Windows x64 のみ。速度を重視するが、ほかのアプリを妨げないよう、自動のスレッド数は論理プロセッサ数の半分にする。
-  全部使っても 1～2 割しか速くならない（Ryzen 7 5700X、1600×1200 の PNG → JPEG で、8 スレッドは毎秒 129 件、16 スレッドは 145 件）
 - rsimage の AVIF の圧縮は、内部で別のスレッドを使う。環境変数 `RAYON_NUM_THREADS` で、同じ数に制限している（`RsImage.LimitThreads`）
 - NativeAOT で発行するため、リフレクションに頼る書き方をしない（設定は `AppConfigJsonContext`、画面はコンパイル済みバインディング）
 - `DataGrid` は、列の自動生成、並べ替え、文字列以外の `DataGridTextColumn` を使わない（リフレクションに頼るため、発行した exe で動かないことがある）。

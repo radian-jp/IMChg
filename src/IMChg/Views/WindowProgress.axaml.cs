@@ -9,7 +9,7 @@ using System.Diagnostics;
 
 namespace IMChg.Views;
 
-/// <summary>進行状況の画面の、フォルダか ZIP の 1 行</summary>
+/// <summary>進行状況の画面の、フォルダか圧縮ファイルの 1 行</summary>
 public sealed class UnitRow : INotifyPropertyChanged
 {
     private static readonly IBrush Waiting = Brush.Parse("#777777"), Running = Brush.Parse("#4CA0E0"), Completed = Brush.Parse("#5CD69A"), Failed = Brush.Parse("#FF7A7A");

@@ -1,5 +1,6 @@
 // スレッド数を変えて、変換の速さを測る
 // 使い方: IMChg.Bench <作業フォルダ> [PNG のあるフォルダ。省略するか「-」にすると、作ったものを使う] [avif を付けると、AVIF への変換を自動のスレッド数で測る]
+//         IMChg.Bench <作業フォルダ> <圧縮ファイル>
 using IMChg.Config;
 using IMChg.Conversion;
 using IMChg.Imaging;
@@ -13,6 +14,24 @@ if (source.StartsWith(work) && !Directory.Exists(source))
 {
     Directory.CreateDirectory(source);
     Parallel.For(0, 80, i => File.WriteAllBytes(Path.Combine(source, $"{i}.png"), Samples.Image(ImageFormat.Png, 1600, 1200, seed: i)));
+}
+if (File.Exists(source))
+{
+    // 圧縮ファイル 1 つの変換を、自動のスレッド数で測る。元のファイルには手を加えず、作業フォルダにコピーして使う
+    Directory.CreateDirectory(work);
+    var archive = Path.Combine(work, Path.GetFileName(source));
+    File.Copy(source, archive, true);
+    var config = new AppConfig { SkipIfNotSmaller = false, Rules = [new(), new() { Input = ImageFormat.Bmp }] };
+    var plan = PlanBuilder.Build([archive], config, default);
+    NameResolver.Assign(plan, config.Suffix);
+    var cpu = Process.GetCurrentProcess().TotalProcessorTime;
+    var result = new ConversionEngine(plan, config).Run(default);
+    var used = (Process.GetCurrentProcess().TotalProcessorTime - cpu) / result.Elapsed;
+    Console.WriteLine($"{Path.GetFileName(archive)}: {result.Count(ItemStatus.Converted)} 件、{result.Elapsed.TotalSeconds:0.00} 秒、使ったコア {used:0.0}、メモリ {Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB {string.Join(" ", plan.Errors)}{string.Join(" ", plan.Units.Select(x => x.Message))}");
+    File.Delete(archive);
+    foreach (var unit in plan.Units)
+        File.Delete(unit.ArchiveOutputPath);
+    return;
 }
 var avif = args.Length > 2 && args[2] == "avif";
 var folder = Path.Combine(work, "run");

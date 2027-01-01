@@ -31,7 +31,7 @@ public class AppConfig
     /// <summary>サブフォルダを対象にする</summary>
     public bool IncludeSubfolders { get; set; } = true;
 
-    /// <summary>ZIP 内を対象にする</summary>
+    /// <summary>圧縮ファイル（ZIP、7z、RAR）内を対象にする</summary>
     public bool IncludeZip { get; set; } = true;
 
     /// <summary>ファイルサイズが減らない場合は変換しない</summary>

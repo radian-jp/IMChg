@@ -8,6 +8,8 @@
 | ANGLE (Avalonia.Angle.Windows.Natives) | 2.1.27548.20260419 | BSD 系 | ANGLE_license.txt |
 | HarfBuzzSharp | 8.3.1.3 | MIT | HarfBuzzSharp_license.txt, SkiaSharp_THIRD-PARTY-NOTICES.txt |
 | MicroCom.Runtime | 0.11.7 | MIT | MicroCom_license.txt |
+| SharpCompress（7z と RAR の読み取り） | 0.51.0 | MIT | SharpCompress_license.txt |
+| UnRAR（SharpCompress の RAR の展開の元になったもの） | - | UnRAR License | UnRAR_license.txt |
 | SkiaSharp | 3.119.4 | MIT | SkiaSharp_license.txt, SkiaSharp_THIRD-PARTY-NOTICES.txt |
 | Tmds.DBus.Protocol | 0.94.1 | MIT | Tmds.DBus.Protocol_license.txt |
 | dav1d | 1.6.0 | BSD-2-Clause、ISC | dav1d_license.txt |

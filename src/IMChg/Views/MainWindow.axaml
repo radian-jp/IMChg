@@ -247,7 +247,7 @@
                         </StackPanel>
                     </Button>
                     <CheckBox x:Name="subfoldersBox" Margin="8,0,0,0" Content="サブフォルダを対象にする" />
-                    <CheckBox x:Name="zipBox" Margin="8,0,0,0" Content="ZIP内を対象にする" />
+                    <CheckBox x:Name="zipBox" Margin="8,0,0,0" Content="圧縮ファイル内を対象にする" ToolTip.Tip="ZIP、7z、RAR の中の画像を変換し、ZIP にします" />
                 </WrapPanel>
                 <TextBlock
                     x:Name="statusText"
@@ -277,7 +277,7 @@
                         FontSize="15"
                         Foreground="#909090"
                         IsHitTestVisible="False"
-                        Text="ここに、画像ファイル、ZIP、フォルダをドラッグ＆ドロップしてください" />
+                        Text="ここに、画像ファイル、フォルダ、圧縮ファイル（ZIP、7z、RAR）をドラッグ＆ドロップしてください" />
                 </Panel>
             </DockPanel>
         </Grid>

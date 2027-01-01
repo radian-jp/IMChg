@@ -78,8 +78,8 @@ internal static class HtmlReport
         {
             var open = openAll || unit.Items.Any(x => x.Status == ItemStatus.Failed);
             writer.Write($"<details{(open ? " open" : "")}><summary><b>{Encode(unit.Path)}</b><span>{unit.Items.Count(x => x.Status == ItemStatus.Converted):#,0} / {unit.Items.Count:#,0} 件を変換");
-            if (unit.IsZip && unit.Status == ItemStatus.Converted)
-                writer.Write($"、{SizeText.Format(unit.ZipSize)} → {SizeText.Format(unit.ZipOutputSize)}、出力: {Encode(Path.GetFileName(unit.ZipOutputPath))}");
+            if (unit.IsArchive && unit.Status == ItemStatus.Converted)
+                writer.Write($"、{SizeText.Format(unit.ArchiveSize)} → {SizeText.Format(unit.ArchiveOutputSize)}、出力: {Encode(Path.GetFileName(unit.ArchiveOutputPath))}");
             writer.Write("</span>");
             if (unit.Message.Length > 0)
                 writer.Write($"<div class={(unit.Status == ItemStatus.Failed ? 'f' : 's')}>{Encode(unit.Message)}</div>");
@@ -95,7 +95,7 @@ internal static class HtmlReport
                     _ => ('p', "未処理")
                 };
                 var done = item.Status == ItemStatus.Converted;
-                var folder = unit.IsZip && item.Scope.Folder.Length > unit.Path.Length ? item.Scope.Folder[(unit.Path.Length + 1)..] : "";
+                var folder = unit.IsArchive && item.Scope.Folder.Length > unit.Path.Length ? item.Scope.Folder[(unit.Path.Length + 1)..] : "";
                 writer.Write($"<tr class=r{mark}><td>{Encode(Path.Combine(folder, item.SourceName))}<td>{(done ? Encode(item.OutputName) : "")}<td class=n>{SizeText.Format(item.Size)}");
                 writer.Write($"<td class=n>{(done ? SizeText.Format(item.OutputSize) : "")}<td class=n>{(done && item.Size > 0 ? $"{item.OutputSize * 100.0 / item.Size:0.0}%" : "")}");
                 writer.Write($"<td><span class={mark}>{text}</span>{(item.Message.Length > 0 ? "<br>" + Encode(item.Message) : "")}</tr>");

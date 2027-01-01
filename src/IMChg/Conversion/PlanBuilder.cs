@@ -1,7 +1,6 @@
 using IMChg.Common;
 using IMChg.Config;
 using IMChg.Imaging;
-using System.IO.Compression;
 
 namespace IMChg.Conversion;
 
@@ -18,7 +17,7 @@ internal sealed class PlanBuilder
     private readonly Dictionary<string, WorkUnit> _units = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _visitedFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _visitedFiles = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(FileInfo File, string MoveSubfolder)> _zips = [];
+    private readonly List<(FileInfo File, string MoveSubfolder)> _archives = [];
 
     private PlanBuilder(AppConfig config, CancellationToken token)
     {
@@ -50,7 +49,7 @@ internal sealed class PlanBuilder
                 _plan.Errors.Add((path, ex.Message));
             }
         }
-        AddZips();
+        AddArchives();
         return _plan;
     }
 
@@ -93,10 +92,10 @@ internal sealed class PlanBuilder
         if (file.Name.StartsWith("._") || !_visitedFiles.Add(file.FullName))
             return;
 
-        if (file.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+        if (ArchiveSource.GetKind(file.Name) != null)
         {
             if (_config.IncludeZip)
-                _zips.Add((file, moveSubfolder));
+                _archives.Add((file, moveSubfolder));
             return;
         }
         if (FindRule(file.Name) is not { } rule)
@@ -106,7 +105,7 @@ internal sealed class PlanBuilder
         var scope = GetScope(folder);
         if (!_units.TryGetValue(folder, out var unit))
         {
-            _units[folder] = unit = new WorkUnit(folder, isZip: false);
+            _units[folder] = unit = new WorkUnit(folder, isArchive: false);
             _plan.Units.Add(unit);
         }
 
@@ -140,54 +139,63 @@ internal sealed class PlanBuilder
         return scope;
     }
 
-    private void AddZips()
+    private void AddArchives()
     {
         // 名前の一覧を読むだけでも、数が多いと時間がかかるため、同時に調べる
-        var results = new (WorkUnit? Unit, List<NameScope> Scopes, string? Error)[_zips.Count];
-        Parallel.For(0, _zips.Count, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = _token }, i =>
+        var results = new (WorkUnit? Unit, List<NameScope> Scopes, string? Error)[_archives.Count];
+        Parallel.For(0, _archives.Count, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = _token }, i =>
         {
             try
             {
-                var (unit, scopes) = ReadZip(_zips[i].File, _zips[i].MoveSubfolder);
+                var (unit, scopes) = ReadArchive(_archives[i].File, _archives[i].MoveSubfolder);
                 results[i] = (unit, scopes, null);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                results[i] = (null, [], ex is InvalidDataException ? "ZIP を読み取れません（壊れている可能性があります）" : ex.Message);
+                results[i] = (null, [], ArchiveSource.Describe(ex, _archives[i].File.FullName));
             }
         });
 
         for (var i = 0; i < results.Length; i++)
         {
             var (unit, scopes, error) = results[i];
-            var file = _zips[i].File;
+            var file = _archives[i].File;
             if (error != null)
                 _plan.Errors.Add((file.FullName, error));
             if (unit == null)
                 continue;
-            unit.ZipOutputPath = Path.Combine(file.DirectoryName!,
-                NameResolver.MakeUnique(file.Name, _config.Suffix, GetScope(file.DirectoryName!).Taken));
+            unit.ArchiveOutputPath = Path.Combine(file.DirectoryName!, GetArchiveOutputName(file));
             _plan.Units.Add(unit);
             _plan.Scopes.AddRange(scopes);
         }
     }
 
-    /// <returns>変換するものがない場合、Unit は null</returns>
-    private (WorkUnit? Unit, List<NameScope> Scopes) ReadZip(FileInfo file, string moveSubfolder)
+    /// <summary>ZIP は、変換中は別の名前にする。7z と RAR は、拡張子が .zip に変わるため、重複する場合だけ別の名前にする</summary>
+    private string GetArchiveOutputName(FileInfo file)
     {
-        using var archive = ZipOpener.Open(file.FullName);
-        var unit = new WorkUnit(file.FullName, isZip: true)
+        var taken = GetScope(file.DirectoryName!).Taken;
+        if (ArchiveSource.CanRebuild(file.Name))
+            return NameResolver.MakeUnique(file.Name, _config.Suffix, taken);
+        var name = Path.ChangeExtension(file.Name, ".zip");
+        return taken.Add(name) ? name : NameResolver.MakeUnique(name, _config.Suffix, taken);
+    }
+
+    /// <returns>変換するものがない場合、Unit は null</returns>
+    private (WorkUnit? Unit, List<NameScope> Scopes) ReadArchive(FileInfo file, string moveSubfolder)
+    {
+        using var archive = ArchiveSource.Open(file.FullName);
+        var unit = new WorkUnit(file.FullName, isArchive: true)
         {
             MoveSubfolder = moveSubfolder,
-            EntryCount = archive.Entries.Count,
-            ZipSize = file.Length,
+            EntryCount = archive.Items.Count,
+            ArchiveSize = file.Length,
             SourceTime = file.LastWriteTimeUtc
         };
         var scopes = new Dictionary<string, NameScope>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < archive.Entries.Count; i++)
+        for (var i = 0; i < archive.Items.Count; i++)
         {
-            var entry = archive.Entries[i];
-            var (folder, name) = ZipOpener.Split(entry.FullName);
+            var entry = archive.Items[i];
+            var (folder, name) = ArchiveSource.Split(entry.FullName);
             if (name.Length == 0)
                 continue;
 
@@ -212,8 +220,8 @@ internal sealed class PlanBuilder
 
         if (unit.Items.Count == 0)
             return (null, []);
-        if (archive.Entries.Any(x => x.IsEncrypted))
-            throw new NotSupportedException("パスワード付きの ZIP には対応していません");
+        if (archive.Problem is { } problem)
+            throw new NotSupportedException(problem);
         return (unit, [.. scopes.Values.Where(x => x.Items.Count > 0)]);
     }
 }

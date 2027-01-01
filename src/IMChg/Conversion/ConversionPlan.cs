@@ -17,14 +17,14 @@ internal sealed class PlanItem(WorkUnit unit, NameScope scope, string sourceName
 {
     public WorkUnit Unit { get; } = unit;
 
-    /// <summary>出力する場所（ディスクのフォルダか、ZIP の中のフォルダ）</summary>
+    /// <summary>出力する場所（ディスクのフォルダか、圧縮ファイルの中のフォルダ）</summary>
     public NameScope Scope { get; } = scope;
 
     public string SourceName { get; } = sourceName;
     public long Size { get; } = size;
     public ConversionRule Rule { get; } = rule;
 
-    /// <summary>ZIP の中の項目の番号</summary>
+    /// <summary>圧縮ファイルの中の項目の番号</summary>
     public int EntryIndex { get; init; } = -1;
 
     /// <summary>「別フォルダに移動」で再現する、登録したフォルダからの相対パス</summary>
@@ -58,26 +58,26 @@ public enum UnitState
     Done
 }
 
-/// <summary>進行状況と結果を表示する単位。フォルダ 1 つか、ZIP 1 つ</summary>
-internal sealed class WorkUnit(string path, bool isZip)
+/// <summary>進行状況と結果を表示する単位。フォルダ 1 つか、圧縮ファイル（ZIP、7z、RAR）1 つ</summary>
+internal sealed class WorkUnit(string path, bool isArchive)
 {
     public string Path { get; } = path;
-    public bool IsZip { get; } = isZip;
+    public bool IsArchive { get; } = isArchive;
     public List<PlanItem> Items { get; } = [];
 
-    /// <summary>ZIP の場合の、変換中に使う別の名前のパス</summary>
-    public string ZipOutputPath { get; set; } = "";
+    /// <summary>圧縮ファイルの場合の、作り直した ZIP のパス</summary>
+    public string ArchiveOutputPath { get; set; } = "";
     public string MoveSubfolder { get; init; } = "";
     public int EntryCount { get; set; }
-    public long ZipSize { get; set; }
+    public long ArchiveSize { get; set; }
 
     public int DoneCount;
     public volatile UnitState State;
 
-    // ZIP の結果
+    // 圧縮ファイルの結果
     public ItemStatus Status { get; set; }
     public string Message { get; set; } = "";
-    public long ZipOutputSize { get; set; }
+    public long ArchiveOutputSize { get; set; }
     public DateTime SourceTime { get; set; }
 }
 
@@ -96,7 +96,7 @@ internal sealed class ConversionPlan
     public List<WorkUnit> Units { get; } = [];
     public List<NameScope> Scopes { get; } = [];
 
-    /// <summary>調べられなかったフォルダと ZIP</summary>
+    /// <summary>調べられなかったフォルダと圧縮ファイル</summary>
     public List<(string Path, string Message)> Errors { get; } = [];
 
     public int ItemCount => Units.Sum(x => x.Items.Count);

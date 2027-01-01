@@ -15,18 +15,18 @@ internal sealed class ConversionResult
     public bool Canceled { get; set; }
     public int Threads { get; init; }
 
-    /// <summary>変換できたものの、元のサイズと変換後のサイズの合計。ZIP は、ZIP ファイルのサイズ</summary>
+    /// <summary>変換できたものの、元のサイズと変換後のサイズの合計。圧縮ファイルは、そのファイルのサイズ</summary>
     public (long Before, long After) GetSizes()
     {
         long before = 0, after = 0;
         foreach (var unit in Plan.Units)
         {
-            if (unit.IsZip)
+            if (unit.IsArchive)
             {
                 if (unit.Status != ItemStatus.Converted)
                     continue;
-                before += unit.ZipSize;
-                after += unit.ZipOutputSize;
+                before += unit.ArchiveSize;
+                after += unit.ArchiveOutputSize;
             }
             else
             {
@@ -64,8 +64,11 @@ internal sealed class ConversionEngine
 {
     private const string TempExtension = ".imchg-tmp";
 
-    /// <summary>1 つの ZIP で、変換を待つために読み込んでおく量の上限</summary>
-    private const long MaxZipBuffer = 256L << 20;
+    /// <summary>1 つの圧縮ファイルで、変換を待つために読み込んでおく量の上限</summary>
+    private const long MaxArchiveBuffer = 256L << 20;
+
+    /// <summary>7z と RAR で、変換しないファイルをメモリに読み込むサイズの上限</summary>
+    private const long MaxKeptBuffer = 16L << 20;
 
     private readonly ConversionPlan _plan;
     private readonly AppConfig _config;
@@ -103,15 +106,15 @@ internal sealed class ConversionEngine
                 action(index);
         });
 
-        // 画像の数が少ない ZIP が多くても、スレッドが余らないようにする
-        var zips = new ConcurrentQueue<WorkUnit>(_plan.Units.Where(x => x.IsZip));
-        var readers = StartThreads(Math.Min(zips.Count, Math.Clamp(_threads / 2, 2, 8)), ThreadPriority.Normal, _ =>
+        // 画像の数が少ない圧縮ファイルが多くても、スレッドが余らないようにする
+        var archives = new ConcurrentQueue<WorkUnit>(_plan.Units.Where(x => x.IsArchive));
+        var readers = StartThreads(Math.Min(archives.Count, Math.Clamp(_threads / 2, 2, 8)), ThreadPriority.Normal, _ =>
         {
-            while (!_token.IsCancellationRequested && zips.TryDequeue(out var unit))
-                ConvertZip(unit);
+            while (!_token.IsCancellationRequested && archives.TryDequeue(out var unit))
+                ConvertArchive(unit);
         });
 
-        foreach (var unit in _plan.Units.Where(x => !x.IsZip))
+        foreach (var unit in _plan.Units.Where(x => !x.IsArchive))
         {
             foreach (var item in unit.Items)
             {
@@ -238,27 +241,31 @@ internal sealed class ConversionEngine
         Interlocked.Add(ref Progress.DoneBytes, item.Size);
         Interlocked.Increment(ref Progress.DoneCount);
 
-        // ZIP は、書き込みが終わるまで完了にしない
-        if (Interlocked.Increment(ref item.Unit.DoneCount) == item.Unit.Items.Count && !item.Unit.IsZip)
+        // 圧縮ファイルは、書き込みが終わるまで完了にしない
+        if (Interlocked.Increment(ref item.Unit.DoneCount) == item.Unit.Items.Count && !item.Unit.IsArchive)
             item.Unit.State = UnitState.Done;
     }
 
-    #region ZIP
+    #region 圧縮ファイル
 
-    private readonly record struct PendingEntry(ZipArchiveEntry Entry, PlanItem? Item, Task<ConvertOutcome>? Task, long Size);
+    /// <param name="Data">書き込むまで残しておく、変換前のデータ。読み直せる場合は null</param>
+    private readonly record struct PendingEntry(ArchiveItem Entry, PlanItem? Item, Task<ConvertOutcome>? Task, NativeBuffer? Data)
+    {
+        public long Size => Item != null || Data != null ? Entry.Length : 0;
+    }
 
-    private void ConvertZip(WorkUnit unit)
+    private void ConvertArchive(WorkUnit unit)
     {
         unit.State = UnitState.Running;
-        var tempPath = unit.ZipOutputPath + TempExtension;
+        var tempPath = unit.ArchiveOutputPath + TempExtension;
         var outcomes = new List<(PlanItem Item, ItemStatus Status, string Message, long Size)>();
         try
         {
-            if (RebuildZip(unit, tempPath, outcomes))
+            if (Rebuild(unit, tempPath, outcomes))
             {
                 VerifyZip(unit, tempPath);
                 var size = new FileInfo(tempPath).Length;
-                if (_config.SkipIfNotSmaller && size >= unit.ZipSize)
+                if (_config.SkipIfNotSmaller && size >= unit.ArchiveSize)
                 {
                     File.Delete(tempPath);
                     unit.Status = ItemStatus.NotSmaller;
@@ -271,13 +278,14 @@ internal sealed class ConversionEngine
                         File.SetCreationTimeUtc(tempPath, File.GetCreationTimeUtc(unit.Path));
                         File.SetLastWriteTimeUtc(tempPath, unit.SourceTime);
                     }
-                    File.Move(tempPath, unit.ZipOutputPath);
-                    unit.ZipOutputSize = size;
+                    File.Move(tempPath, unit.ArchiveOutputPath);
+                    unit.ArchiveOutputSize = size;
                     unit.Status = ItemStatus.Converted;
                 }
             }
             else
             {
+                TryDelete(tempPath);
                 unit.Status = ItemStatus.Skipped;
                 unit.Message = "変換できた画像がありません";
             }
@@ -285,13 +293,13 @@ internal sealed class ConversionEngine
         catch (OperationCanceledException)
         {
             TryDelete(tempPath);
-            return; // ZIP の中の画像は、すべて未処理のままにする
+            return; // 中の画像は、すべて未処理のままにする
         }
         catch (Exception ex)
         {
             TryDelete(tempPath);
             unit.Status = ItemStatus.Failed;
-            unit.Message = ex is InvalidDataException ? $"ZIP を読み取れません（{ex.Message}）" : ex.Message;
+            unit.Message = ArchiveSource.Describe(ex, unit.Path);
         }
 
         foreach (var (item, status, message, size) in outcomes)
@@ -299,45 +307,58 @@ internal sealed class ConversionEngine
             // ZIP を作れなかった場合は、変換できていても結果は残らない
             var lost = status == ItemStatus.Converted && unit.Status != ItemStatus.Converted;
             item.Status = lost ? unit.Status : status;
-            item.Message = lost ? "ZIP を作り直さなかったため、変換していません" : message;
+            item.Message = lost ? "ZIP を作らなかったため、変換していません" : message;
             item.OutputSize = lost ? 0 : size;
         }
         foreach (var item in unit.Items.Where(x => x.Status == ItemStatus.Pending && unit.Status == ItemStatus.Failed))
-            (item.Status, item.Message) = (ItemStatus.Failed, "ZIP を処理できませんでした");
+            (item.Status, item.Message) = (ItemStatus.Failed, "圧縮ファイルを処理できませんでした");
         unit.State = UnitState.Done;
     }
 
     /// <returns>1 件も変換できず、新しい ZIP を作らなかった場合は false</returns>
-    private bool RebuildZip(WorkUnit unit, string tempPath, List<(PlanItem, ItemStatus, string, long)> outcomes)
+    private bool Rebuild(WorkUnit unit, string tempPath, List<(PlanItem, ItemStatus, string, long)> outcomes)
     {
         var info = new FileInfo(unit.Path);
-        using var source = ZipOpener.Open(unit.Path);
-        if (source.Entries.Count != unit.EntryCount || info.Length != unit.ZipSize || info.LastWriteTimeUtc != unit.SourceTime)
-            throw new IOException("変換を始めた後に、ZIP が変更されました");
+        using var source = ArchiveSource.Open(unit.Path);
+        if (source.Items.Count != unit.EntryCount || info.Length != unit.ArchiveSize || info.LastWriteTimeUtc != unit.SourceTime)
+            throw new IOException("変換を始めた後に、ファイルが変更されました");
 
         var targets = unit.Items.ToDictionary(x => x.EntryIndex);
         var pending = new Queue<PendingEntry>();
-        var kept = new List<ZipArchiveEntry>();
+        var kept = new List<ArchiveItem>();
         long buffered = 0;
+        var hasConverted = false;
         ZipArchive? output = null;
         try
         {
-            for (var i = 0; i < source.Entries.Count; i++)
+            foreach (var entry in source.Read())
             {
                 _token.ThrowIfCancellationRequested();
-                var entry = source.Entries[i];
-                if (targets.TryGetValue(i, out var item))
+                if (targets.TryGetValue(entry.Index, out var item))
                 {
-                    pending.Enqueue(new(entry, item, EnqueueEntry(entry, item), entry.Length));
-                    buffered += entry.Length;
+                    var input = ReadEntry(source, entry);
+                    pending.Enqueue(new(entry, item, EnqueueEntry(entry, item, input, source.IsSequential), source.IsSequential ? input : null));
+                }
+                else if (!source.IsSequential || entry.Length == 0)
+                {
+                    pending.Enqueue(new(entry, null, null, null));
+                }
+                else if (entry.Length <= MaxKeptBuffer)
+                {
+                    pending.Enqueue(new(entry, null, null, ReadEntry(source, entry)));
                 }
                 else
                 {
-                    pending.Enqueue(new(entry, null, null, 0));
+                    // 大きいファイルはメモリに置かず、前のものをすべて書き終えてから、直接コピーする
+                    while (pending.Count > 0)
+                        WriteNext();
+                    CopyEntry(source, entry, output ??= CreateOutput());
+                    continue;
                 }
+                buffered += pending.Last().Size;
 
                 while (pending.TryPeek(out var head) &&
-                    (head.Task is null or { IsCompleted: true } || pending.Count > _threads * 2 || buffered > MaxZipBuffer))
+                    (head.Task is null or { IsCompleted: true } || pending.Count > _threads * 2 || buffered > MaxArchiveBuffer))
                 {
                     WriteNext();
                 }
@@ -345,9 +366,9 @@ internal sealed class ConversionEngine
             while (pending.Count > 0)
                 WriteNext();
 
-            if (output == null)
+            if (!hasConverted)
                 return false;
-            output.Comment = source.Comment;
+            output!.Comment = source.Comment;
             output.Dispose();
             output = null;
             return true;
@@ -359,6 +380,7 @@ internal sealed class ConversionEngine
             {
                 if (entry.Task is { } task)
                     ((Task)task).ContinueWith(_ => { if (task.IsCompletedSuccessfully) task.Result.Dispose(); }, TaskScheduler.Default).Wait();
+                entry.Data?.Dispose();
             }
             output?.Dispose();
         }
@@ -367,51 +389,56 @@ internal sealed class ConversionEngine
         {
             _token.ThrowIfCancellationRequested();
             var next = pending.Peek();
-            if (next.Task == null)
-            {
-                pending.Dequeue();
-                Keep(next.Entry);
-                return;
-            }
-
-            next.Task.Wait(CancellationToken.None);
+            next.Task?.Wait(CancellationToken.None);
             pending.Dequeue();
             buffered -= next.Size;
-            using var outcome = next.Task.Result;
-            if (outcome.Status == ItemStatus.Pending)
-                throw new OperationCanceledException();
-            outcomes.Add((next.Item!, outcome.Status, outcome.Message, outcome.Data?.Length ?? 0));
-            if (outcome.Data is not { } data)
+            using var original = next.Data;
+            using var outcome = next.Task?.Result;
+            if (outcome != null)
             {
-                Keep(next.Entry);
-                return;
+                if (outcome.Status == ItemStatus.Pending)
+                    throw new OperationCanceledException();
+                outcomes.Add((next.Item!, outcome.Status, outcome.Message, outcome.Data?.Length ?? 0));
             }
 
-            // 変換できたものがあると分かってから、新しい ZIP を作り始める
-            if (output == null)
+            if (outcome?.Data is { } data)
             {
-                output = new ZipArchive(new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 18), ZipArchiveMode.Create);
-                foreach (var entry in kept)
-                    CopyEntry(entry, output);
-                kept.Clear();
+                hasConverted = true;
+                output ??= CreateOutput();
+                var name = ArchiveSource.Split(next.Entry.FullName).Folder + next.Item!.OutputName;
+                using var stream = CreateEntry(output, next.Entry, name, next.Item.Rule.Output).Open();
+                stream.Write(data.Span);
             }
-            var name = ZipOpener.Split(next.Entry.FullName).Folder + next.Item!.OutputName;
-            using var stream = CreateEntry(output, next.Entry, name, next.Item.Rule.Output).Open();
-            stream.Write(data.Span);
+            else if (original != null)
+            {
+                output ??= CreateOutput();
+                using var stream = CreateEntry(output, next.Entry).Open();
+                stream.Write(original.Span);
+            }
+            else if (output == null)
+            {
+                // 読み直せる場合は、変換できたものがあると分かってから、新しい ZIP を作り始める
+                kept.Add(next.Entry);
+            }
+            else
+            {
+                CopyEntry(source, next.Entry, output);
+            }
         }
 
-        void Keep(ZipArchiveEntry entry)
+        ZipArchive CreateOutput()
         {
-            if (output == null)
-                kept.Add(entry);
-            else
-                CopyEntry(entry, output);
+            var archive = new ZipArchive(new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 18), ZipArchiveMode.Create);
+            foreach (var entry in kept)
+                CopyEntry(source, entry, archive);
+            kept.Clear();
+            return archive;
         }
     }
 
-    private Task<ConvertOutcome> EnqueueEntry(ZipArchiveEntry entry, PlanItem item)
+    /// <param name="keepsInput">変換した後も、変換前のデータを残す</param>
+    private Task<ConvertOutcome> EnqueueEntry(ArchiveItem entry, PlanItem item, NativeBuffer input, bool keepsInput)
     {
-        var input = ReadEntry(entry);
         // 無圧縮にする場合は、残しても展開したサイズになるため、それと比べる
         var compareSize = _config.StoreZip ? entry.Length : entry.CompressedLength;
         var completion = new TaskCompletionSource<ConvertOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -421,12 +448,9 @@ internal sealed class ConversionEngine
             Begin(item, worker);
             try
             {
-                using (input)
-                {
-                    outcome = _token.IsCancellationRequested
-                        ? new(ItemStatus.Pending)
-                        : _converter.Convert(input, item.Rule, compareSize, _token);
-                }
+                outcome = _token.IsCancellationRequested
+                    ? new(ItemStatus.Pending)
+                    : _converter.Convert(input, item.Rule, compareSize, _token);
             }
             catch (OperationCanceledException)
             {
@@ -436,20 +460,22 @@ internal sealed class ConversionEngine
             {
                 outcome = new(ItemStatus.Failed, ex.Message);
             }
+            if (!keepsInput)
+                input.Dispose();
             End(item, worker, outcome.Status, outcome.Data?.Length ?? 0);
             completion.SetResult(outcome);
         });
         return completion.Task;
     }
 
-    private static NativeBuffer ReadEntry(ZipArchiveEntry entry)
+    private static NativeBuffer ReadEntry(ArchiveSource source, ArchiveItem entry)
     {
         var buffer = new NativeBuffer(entry.Length);
         try
         {
-            using var stream = entry.Open();
+            using var stream = source.OpenItem(entry);
             stream.ReadExactly(buffer.Span);
-            if (stream.ReadByte() >= 0 || Crc32.HashToUInt32(buffer.Span) != entry.Crc32)
+            if (stream.ReadByte() >= 0 || (entry.Crc32 is { } crc && Crc32.HashToUInt32(buffer.Span) != crc))
                 throw new InvalidDataException($"{entry.FullName} が壊れています");
             return buffer;
         }
@@ -465,7 +491,11 @@ internal sealed class ConversionEngine
         }
     }
 
-    private ZipArchiveEntry CreateEntry(ZipArchive output, ZipArchiveEntry source, string name, ImageFormat? format)
+    /// <summary>変換せずに残す項目</summary>
+    private ZipArchiveEntry CreateEntry(ZipArchive output, ArchiveItem source)
+        => CreateEntry(output, source, source.FullName, ImageFormats.FromExtension(Path.GetExtension(source.FullName)));
+
+    private ZipArchiveEntry CreateEntry(ZipArchive output, ArchiveItem source, string name, ImageFormat? format)
     {
         // 圧縮済みの画像は、さらに圧縮してもほとんど小さくならない
         var compressed = format is ImageFormat.Jpeg or ImageFormat.Png or ImageFormat.WebP or ImageFormat.Avif or ImageFormat.Gif;
@@ -476,10 +506,12 @@ internal sealed class ConversionEngine
         return entry;
     }
 
-    private void CopyEntry(ZipArchiveEntry source, ZipArchive output)
+    private void CopyEntry(ArchiveSource archive, ArchiveItem source, ZipArchive output)
     {
-        var entry = CreateEntry(output, source, source.FullName, ImageFormats.FromExtension(Path.GetExtension(source.Name)));
-        using var from = source.Open();
+        var entry = CreateEntry(output, source);
+        if (source.IsDirectory)
+            return;
+        using var from = archive.OpenItem(source);
         using var to = entry.Open();
         var crc = new Crc32();
         var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(1 << 17);
@@ -492,7 +524,7 @@ internal sealed class ConversionEngine
                 crc.Append(buffer.AsSpan(0, read));
                 to.Write(buffer, 0, read);
             }
-            if (length != source.Length || crc.GetCurrentHashAsUInt32() != source.Crc32)
+            if (length != source.Length || (source.Crc32 is { } expected && crc.GetCurrentHashAsUInt32() != expected))
                 throw new InvalidDataException($"{source.FullName} が壊れています");
         }
         finally
@@ -501,12 +533,12 @@ internal sealed class ConversionEngine
         }
     }
 
-    /// <summary>元の ZIP を削除してもよいよう、作った ZIP を開けることを確かめる</summary>
+    /// <summary>元のファイルを削除してもよいよう、作った ZIP を開けることを確かめる</summary>
     private static void VerifyZip(WorkUnit unit, string path)
     {
-        using var archive = ZipOpener.Open(path);
-        if (archive.Entries.Count != unit.EntryCount)
-            throw new IOException("作り直した ZIP の中身が、元の ZIP と合いません");
+        using var archive = ArchiveSource.OpenZip(path);
+        if (archive.Items.Count != unit.EntryCount)
+            throw new IOException("作り直した ZIP の中身が、元のファイルと合いません");
     }
 
     #endregion

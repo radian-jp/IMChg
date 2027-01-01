@@ -22,7 +22,7 @@ public partial class WindowOriginals : Window
         _config = config;
         summaryText.Text = summary;
         questionText.Text = $"変換できた、変換前のファイル {count:#,0} 件（{SizeText.Format(size)}）をどうしますか？";
-        keepNote.Text = $"変換後の ZIP は、名前に「{config.Suffix}」を付けて残します。";
+        keepNote.Text = $"作り直した ZIP は、名前に「{config.Suffix}」を付けて残します。7z と RAR は、拡張子だけが変わります。";
         deleteNote.Text = (config.UseRecycleBin ? "ごみ箱に移し、" : "完全に削除し（元には戻せません）、") + "変換後の ZIP を元の名前に置き換えます。";
         folderBox.Text = config.MoveFolder;
         // TextChanged は、最初の値を入れただけでも後から発生するため、利用者が欄を選んだときに切り替える

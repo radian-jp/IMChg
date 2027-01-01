@@ -1,3 +1,4 @@
+using IMChg.Conversion;
 using IMChg.Common;
 using IMChg.Imaging;
 
@@ -20,8 +21,8 @@ public sealed record FileRow(string Path, string Name, string Kind, string Folde
                 return null;
 
             var extension = System.IO.Path.GetExtension(path);
-            if (extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
-                return new(path, name, "ZIP", folder);
+            if (ArchiveSource.GetKind(path) is { } kind)
+                return new(path, name, kind, folder);
             return ImageFormats.FromExtension(extension) is { } format ? new(path, name, format.ToString().ToUpperInvariant(), folder) : null;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)

@@ -53,7 +53,7 @@
                 <TextBlock Classes="group" Text="変換する画像" />
                 <StackPanel Classes="check">
                     <CheckBox x:Name="skipNotSmaller" Content="画像のファイルサイズが減らない場合は変換しない" />
-                    <TextBlock Classes="note" Text="ZIP は、作り直した ZIP 全体のサイズが減らない場合も、変換前のままにします。" />
+                    <TextBlock Classes="note" Text="圧縮ファイル（ZIP、7z、RAR）は、作り直した ZIP 全体のサイズが減らない場合も、変換前のままにします。" />
                 </StackPanel>
                 <StackPanel Classes="check">
                     <CheckBox x:Name="skipTransparent" Content="透過のある画像は JPEG に変換しない" />

@@ -11,6 +11,11 @@
     <SelfContained>false</SelfContained>
   </PropertyGroup>
 
+  <!-- 7-Zip で作った、ソリッドの 7z。日本語の名前の PNG 20 件、テキスト、空のファイル、空のフォルダが入っている -->
+  <ItemGroup>
+    <None Update="data\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.3" />
     <!-- 画面を出さずに、画面の動作を確認するために使用。Avalonia 本体と同じ版にする -->

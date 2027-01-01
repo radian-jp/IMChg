@@ -28,7 +28,10 @@
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
-    <!-- ZIP の中身が壊れていないかの確認（CRC-32）に使用 -->
+    <!-- 7z と RAR の読み取りに使用。1.0.0 は、ソリッドの 7z で、1 件ごとに先頭から展開し直すため、非常に遅い。
+         更新するときは、テスト「ソリッドの7zは_1回だけ展開する」で確かめる -->
+    <PackageReference Include="SharpCompress" Version="0.51.0" />
+    <!-- 中身が壊れていないかの確認（CRC-32）に使用 -->
     <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
   </ItemGroup>
 

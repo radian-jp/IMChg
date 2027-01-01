@@ -25,12 +25,12 @@ internal static class OriginalFiles
         var targets = new List<Target>();
         foreach (var unit in result.Plan.Units)
         {
-            if (unit.IsZip)
+            if (unit.IsArchive)
             {
                 if (unit.Status == ItemStatus.Converted)
                 {
-                    targets.Add(new(unit.Path, unit.ZipOutputPath, unit.ZipSize, unit.SourceTime, unit.ZipOutputSize, unit.MoveSubfolder, true,
-                        x => unit.ZipOutputPath = x));
+                    targets.Add(new(unit.Path, unit.ArchiveOutputPath, unit.ArchiveSize, unit.SourceTime, unit.ArchiveOutputSize, unit.MoveSubfolder, ArchiveSource.CanRebuild(unit.Path),
+                        x => unit.ArchiveOutputPath = x));
                 }
             }
             else
