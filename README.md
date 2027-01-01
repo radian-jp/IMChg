@@ -7,9 +7,13 @@ Windows 用の画像形式の変換ツールです。PNG など、サイズの�
 - **安全**: 変換中は元のファイルに手を加えない。終わってから、残すか、削除するか、移動するかを選ぶ
 - **無駄な変換をしない**: 小さくならない画像、透過のある画像（JPEG にする場合）、アニメーションは変換しない（設定で変更できる）
 
+**[ダウンロード](https://github.com/radian-jp/IMChg/releases/latest)** ｜ [更新履歴](CHANGELOG.md)
+
 ![メイン画面](docs/main.png)
 
 ## 使い方
+
+ダウンロードした zip を展開し、`IMChg.exe` を起動します。.NET などの導入は不要です。`IMChg.exe` だけを取り出すと動きません。
 
 1. 変換ルールを確認します。最初は PNG → JPEG（品質 90%）だけが登録されています。
 2. 画像ファイル、フォルダ、圧縮ファイルを、ウィンドウにドラッグ＆ドロップします。`IMChg.exe` にドロップしても登録できます。
@@ -69,6 +73,34 @@ dotnet publish src/IMChg/IMChg.csproj -c Release -r win-x64 -o publish
 ```powershell
 dotnet run --project tests/IMChg.Bench -c Release -- 作業フォルダ
 ```
+
+## リリースの手順
+
+バージョンのタグをプッシュすると、GitHub Actions（[release.yml](.github/workflows/release.yml)）が上の手順で発行し、`IMChg_バージョン.zip` を添付したリリースの下書きを作ります。
+
+1. 使用しているライブラリに、既知の脆弱性がないかを確認します。`rsimage.dll` と `dav1d.dll` は、IMV の手順で確認します。
+
+   ```powershell
+   dotnet list src/IMChg package --vulnerable --include-transitive
+   ```
+
+2. `src/IMChg/IMChg.csproj` の `Version` を上げます。
+3. [CHANGELOG.md](CHANGELOG.md) の「未リリース」を、`## 0.1.0 (2027-01-31)` のように、バージョンと日付に書き換えます。この部分がリリースの説明になります。
+4. 画面を変えた場合は、`docs` の画像を撮り直します。
+5. 自動テストを実行し、発行した exe の動作を確認して、コミットします。
+6. バージョンと同じ名前のタグを付け、コミットと一緒にプッシュします。TortoiseGit では、プッシュ画面で「タグを含める」にチェックを入れます。
+
+   ```powershell
+   git tag 0.1.0
+   git push origin main 0.1.0
+   ```
+
+7. GitHub の [Actions](https://github.com/radian-jp/IMChg/actions) で完了を確認します。
+8. [Releases](https://github.com/radian-jp/IMChg/releases) にできた下書きの説明と zip を確認し、公開します。
+
+タグと `Version` が違う場合や、`CHANGELOG.md` にそのバージョンの内容がない場合は、途中で止まります。
+
+Actions の画面で「リリース」を選び、「Run workflow」で手動実行すると、リリースを作らずに zip だけを作れます。できた zip は、実行結果の画面からダウンロードできます。
 
 ## ライセンス
 
