@@ -18,7 +18,7 @@ internal static class NameResolver
         {
             var items = scope.Items.Where(x => !x.ReplacesSource).OrderBy(x => x.SourceName, NaturalStringComparer.Shared).ToList();
             foreach (var item in items)
-                item.OutputName = Path.GetFileNameWithoutExtension(item.SourceName) + item.Rule.Output.Extensions()[0];
+                item.OutputName = Path.GetFileNameWithoutExtension(item.SourceName) + item.Rule.Extension;
 
             var counts = CountNames(items);
             var used = new HashSet<string>(scope.Taken, StringComparer.OrdinalIgnoreCase);
@@ -62,7 +62,7 @@ internal static class NameResolver
             else if (Path.GetFileNameWithoutExtension(name).Trim().Length == 0)
                 errors[item] = "名前を入力してください";
             else if (!item.Rule.Output.Extensions().Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase))
-                errors[item] = $"拡張子を {item.Rule.Output.Extensions()[0]} にしてください";
+                errors[item] = $"拡張子を {item.Rule.Extension} にしてください";
             else if (scope.Taken.Contains(name))
                 errors[item] = "同じ名前のファイルがあります";
             else if (counts[name] > 1)

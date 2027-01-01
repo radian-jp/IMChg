@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using IMChg.Config;
 using IMChg.Conversion;
 using IMChg.Imaging;
@@ -46,6 +47,17 @@ public class UiTests : TestBase
         Click(window, "addRuleButton");
         Assert.AreEqual(3, rules.ItemsSource!.Cast<object>().Count());
         rules.ItemsSource!.Cast<ConversionRule>().Last().Output = ImageFormat.WebP;
+        // 出力形式を変えると、選べる拡張子も変わる
+        var first = rules.ItemsSource!.Cast<ConversionRule>().First();
+        Dispatcher.UIThread.RunJobs();
+        var box = rules.GetVisualDescendants().OfType<ComboBox>().First(x => x.DataContext == first && x.SelectedItem is string);
+        box.SelectedItem = ".jpeg";
+        Assert.AreEqual(".jpeg", first.Extension);
+        first.Output = ImageFormat.Tiff;
+        Dispatcher.UIThread.RunJobs();
+        Assert.AreEqual(".tif", box.SelectedItem);
+        box.SelectedItem = ".tiff";
+        Assert.AreEqual(".tiff", first.Extension);
         await Capture(window, "main");
         Click(window, "removeRuleButton");
         Assert.AreEqual(2, rules.ItemsSource!.Cast<object>().Count());
@@ -146,9 +158,10 @@ public class ConfigTests : TestBase
         var initial = serializer.Load().Normalize();
         Assert.AreEqual((ImageFormat.Png, ImageFormat.Jpeg, 90), (initial.Rules.Single().Input, initial.Rules[0].Output, initial.Rules[0].Quality));
 
-        serializer.Save(new() { Suffix = "_変換", Threads = 3, Rules = [new() { Input = ImageFormat.Bmp, Output = ImageFormat.WebP, Lossless = true }] });
+        serializer.Save(new() { Suffix = "_変換", Threads = 3, Rules = [new() { Input = ImageFormat.Bmp, Output = ImageFormat.WebP, Lossless = true }, new() { Output = ImageFormat.Tiff, Extension = ".tiff" }] });
         var loaded = serializer.Load().Normalize();
-        Assert.AreEqual(("_変換", 3, ImageFormat.Bmp, true), (loaded.Suffix, loaded.Threads, loaded.Rules.Single().Input, loaded.Rules[0].IsLossless));
+        Assert.AreEqual(".tiff", loaded.Rules[1].Extension);
+        Assert.AreEqual(("_変換", 3, ImageFormat.Bmp, true), (loaded.Suffix, loaded.Threads, loaded.Rules[0].Input, loaded.Rules[0].IsLossless));
     }
 
     [TestMethod]

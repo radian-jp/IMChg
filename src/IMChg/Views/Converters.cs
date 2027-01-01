@@ -9,8 +9,13 @@ public sealed class FormatNameConverter : IValueConverter
 {
     public static FormatNameConverter Shared { get; } = new();
 
+    /// <summary>拡張子を付けない</summary>
+    public static FormatNameConverter NameOnly { get; } = new() { _nameOnly = true };
+
+    private bool _nameOnly;
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => value is ImageFormat format ? format.DisplayName() : "";
+        => value is ImageFormat format ? (_nameOnly ? format.ToString().ToUpperInvariant() : format.DisplayName()) : "";
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => BindingOperations.DoNothing;
 }

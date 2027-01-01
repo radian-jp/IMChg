@@ -110,7 +110,7 @@ internal sealed class PlanBuilder
             _plan.Units.Add(unit);
         }
 
-        var replaces = rule.Input == rule.Output;
+        var replaces = ReplacesSource(rule, file.Name);
         var item = new PlanItem(unit, scope, file.Name, file.Length, rule)
         {
             MoveSubfolder = moveSubfolder,
@@ -123,6 +123,10 @@ internal sealed class PlanBuilder
 
     private ConversionRule? FindRule(string name)
         => ImageFormats.FromExtension(Path.GetExtension(name)) is { } format ? _rules.GetValueOrDefault(format) : null;
+
+    /// <summary>同じ形式で、拡張子も同じ場合は、変換後の名前が元のファイルと同じになる</summary>
+    private static bool ReplacesSource(ConversionRule rule, string name)
+        => rule.Input == rule.Output && Path.GetExtension(name).Equals(rule.Extension, StringComparison.OrdinalIgnoreCase);
 
     private NameScope GetScope(string folder)
     {
@@ -195,7 +199,7 @@ internal sealed class PlanBuilder
 
             if (name.StartsWith("._") || FindRule(name) is not { } rule)
                 continue;
-            var replaces = rule.Input == rule.Output;
+            var replaces = ReplacesSource(rule, name);
             var item = new PlanItem(unit, scope, name, entry.Length, rule)
             {
                 EntryIndex = i,

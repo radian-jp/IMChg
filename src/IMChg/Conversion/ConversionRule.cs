@@ -20,11 +20,29 @@ public sealed class ConversionRule : INotifyPropertyChanged
         set
         {
             Set(ref field, value);
+            Notify(nameof(HasExtensionChoices));
+            Notify(nameof(Extension));
             Notify(nameof(CanLossless));
             Notify(nameof(IsLossless));
             Notify(nameof(UsesQuality));
         }
     } = ImageFormat.Jpeg;
+
+    /// <summary>
+    /// 変換後のファイルの拡張子（「.jpg」など）。出力形式に合わない値の場合は、その形式の最初の拡張子になる
+    /// </summary>
+    public string Extension
+    {
+        get => ExtensionChoices.Contains(field) ? field : ExtensionChoices[0];
+        set => Set(ref field, value ?? "");
+    } = "";
+
+    /// <summary>出力形式で選べる拡張子</summary>
+    [JsonIgnore]
+    public string[] ExtensionChoices => Output.Extensions();
+
+    [JsonIgnore]
+    public bool HasExtensionChoices => ExtensionChoices.Length > 1;
 
     /// <summary>品質（1～100）。JPEG、非可逆の WebP、AVIF で使う</summary>
     public int Quality { get; set => Set(ref field, Math.Clamp(value, 1, 100)); } = 90;

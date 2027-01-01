@@ -153,10 +153,26 @@
                                     <ComboBox ItemsSource="{x:Static img:ImageFormats.Outputs}" SelectedItem="{Binding Output}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="img:ImageFormat">
-                                                <TextBlock Text="{Binding Converter={x:Static views:FormatNameConverter.Shared}}" />
+                                                <TextBlock Text="{Binding Converter={x:Static views:FormatNameConverter.NameOnly}}" />
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="100" Header="拡張子">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="conv:ConversionRule">
+                                    <Panel>
+                                        <views:ExtensionBox
+                                            IsVisible="{Binding HasExtensionChoices}"
+                                            ToolTip.Tip="変換後のファイルに付ける拡張子" />
+                                        <TextBlock
+                                            Margin="12,0"
+                                            VerticalAlignment="Center"
+                                            IsVisible="{Binding !HasExtensionChoices}"
+                                            Text="{Binding Extension}" />
+                                    </Panel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

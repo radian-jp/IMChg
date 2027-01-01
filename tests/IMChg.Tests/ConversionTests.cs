@@ -226,10 +226,50 @@ public class ConversionTests : TestBase
     }
 
     [TestMethod]
+    public void ルールで選んだ拡張子を付ける()
+    {
+        WriteFile("a.png", Samples.Image(ImageFormat.Png));
+        WriteFile("b.bmp", Samples.Image(ImageFormat.Bmp));
+        WriteFile("c.jpg", Samples.Image(ImageFormat.Jpeg));
+        WriteZip("z.zip", CompressionLevel.NoCompression, ("d.png", Samples.Image(ImageFormat.Png)));
+        var config = new AppConfig
+        {
+            SkipIfNotSmaller = false,
+            Rules =
+            [
+                new() { Extension = ".jpeg" },
+                new() { Input = ImageFormat.Bmp, Output = ImageFormat.Tiff, Extension = ".tiff" },
+                new() { Input = ImageFormat.Jpeg, Output = ImageFormat.Jpeg, Extension = ".jpeg" }
+            ]
+        };
+        var result = Convert(config, Folder);
+        CollectionAssert.AreEqual(new[] { "a.jpeg", "a.png", "b.bmp", "b.tiff", "c.jpeg", "c.jpg", "z.zip", "z_conv.zip" }, FileNames());
+        using (var archive = ZipFile.OpenRead(Path.Combine(Folder, "z_conv.zip")))
+            Assert.AreEqual("d.jpeg", archive.Entries.Single().FullName);
+
+        OriginalFiles.Process(result, OriginalAction.Delete, "", false);
+        CollectionAssert.AreEqual(new[] { "a.jpeg", "b.tiff", "c.jpeg", "z.zip" }, FileNames());
+    }
+
+    [TestMethod]
+    public void 出力形式に合わない拡張子は_その形式の最初のものにする()
+    {
+        var rule = new ConversionRule();
+        Assert.AreEqual(".jpg", rule.Extension);
+        rule.Extension = ".jpeg";
+        rule.Output = ImageFormat.Tiff;
+        Assert.AreEqual(".tif", rule.Extension);
+        Assert.IsTrue(rule.HasExtensionChoices);
+        rule.Output = ImageFormat.WebP;
+        Assert.AreEqual(".webp", rule.Extension);
+        Assert.IsFalse(rule.HasExtensionChoices);
+    }
+
+    [TestMethod]
     public void 同じ形式の圧縮し直しは_削除すると元の名前になる()
     {
         var path = WriteFile("a.jpeg", Samples.Image(ImageFormat.Jpeg));
-        var config = new AppConfig { Rules = [new() { Input = ImageFormat.Jpeg, Output = ImageFormat.Jpeg, Quality = 20 }] };
+        var config = new AppConfig { Rules = [new() { Input = ImageFormat.Jpeg, Output = ImageFormat.Jpeg, Extension = ".jpeg", Quality = 20 }] };
         var (plan, conflicts) = Plan(config, Folder);
         Assert.IsEmpty(conflicts);
         var result = new ConversionEngine(plan, config).Run(CancellationToken.None);
