@@ -13,6 +13,7 @@
     <StackPanel Margin="20" Spacing="12">
         <TextBlock x:Name="summaryText" TextWrapping="Wrap" />
         <TextBlock x:Name="questionText" FontWeight="Bold" TextWrapping="Wrap" />
+        <TextBlock x:Name="updateNote" Foreground="#FFC06A" IsVisible="False" TextWrapping="Wrap" />
         <TextBlock x:Name="documentNote" Foreground="#FFC06A" IsVisible="False" TextWrapping="Wrap" />
         <RadioButton x:Name="keepRadio" GroupName="action" IsChecked="True">
             <StackPanel>

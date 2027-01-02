@@ -223,8 +223,9 @@ internal sealed class PlanBuilder
             // 「/」と「\」が混ざっていても、同じフォルダとして扱う
             var key = folder.Replace('/', '\\');
             if (!scopes.TryGetValue(key, out var scope))
-                scopes[key] = scope = new NameScope(Path.Combine(file.FullName, key.TrimStart('\\')));
+                scopes[key] = scope = new NameScope(Path.Combine(file.FullName, key.TrimStart('\\'))) { Files = new(StringComparer.OrdinalIgnoreCase) };
             scope.Taken.Add(name);
+            scope.Files!.Add(name);
 
             // 圧縮ファイルの中の PDF は、対象にしない
             if (name.StartsWith("._") || (FindRule(name) ?? FindRenameRule(name)) is not { } rule || rule.Input == ImageFormat.Pdf)

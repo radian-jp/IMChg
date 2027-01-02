@@ -20,7 +20,8 @@ public partial class WindowOriginals : Window
     /// <param name="count">変換できた、変換前のファイルの数</param>
     /// <param name="renamed">拡張子だけを変えた画像の数</param>
     /// <param name="documents">変換できた PDF の数</param>
-    public WindowOriginals(string summary, int count, long size, int renamed, int documents, AppConfig config) : this()
+    /// <param name="updates">置き換える、すでにあるファイルの数</param>
+    public WindowOriginals(string summary, int count, long size, int renamed, int documents, int updates, AppConfig config) : this()
     {
         _config = config;
         summaryText.Text = summary;
@@ -37,6 +38,9 @@ public partial class WindowOriginals : Window
             keepText.Text = "このままにする";
             keepNote.IsVisible = deleteRadio.IsVisible = moveRadio.IsVisible = folderGrid.IsVisible = false;
         }
+        updateNote.IsVisible = updates > 0;
+        updateNote.Text = $"この画面を閉じると、「更新」を選んだ {updates:#,0} 件のファイルを、変換したものに置き換えます（古いファイルは、" +
+            (config.UseRecycleBin ? "ごみ箱に移します" : "完全に削除します") + "）。「変換を取り消す」を選ぶと、置き換えません。";
         documentNote.IsVisible = documents > 0;
         documentNote.Text = $"PDF {documents:#,0} 件が含まれます。ZIP には、ページの画像だけが入っています。文字の検索やコピー、リンク、しおりは残らないため、必要なら PDF を残してください。";
         folderBox.Text = config.MoveFolder;

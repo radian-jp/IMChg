@@ -102,7 +102,10 @@ internal static class HtmlReport
                 var folder = unit.IsArchive && item.Scope.Folder.Length > unit.Path.Length ? item.Scope.Folder[(unit.Path.Length + 1)..] : "";
                 writer.Write($"<tr class=r{mark}><td>{Encode(Path.Combine(folder, item.DisplayName))}<td>{Encode(outputName)}<td class=n>{(unit.IsDocument ? "" : SizeText.Format(item.Size))}");
                 writer.Write($"<td class=n>{(done ? SizeText.Format(item.OutputSize) : "")}<td class=n>{(done && item.Size > 0 && !unit.IsDocument ? $"{item.OutputSize * 100.0 / item.Size:0.0}%" : "")}");
-                writer.Write($"<td><span class={mark}>{text}</span>{(item.Message.Length > 0 ? "<br>" + Encode(item.Message) : "")}</tr>");
+                var message = item.Message;
+                if (item.UpdatesExisting && outputName.Length > 0)
+                    message = unit.IsArchive || item.IsUpdated ? $"すでにあった {item.DefaultOutputName} を更新" : $"すでにある {item.DefaultOutputName} は、まだ更新していません";
+                writer.Write($"<td><span class={mark}>{text}</span>{(message.Length > 0 ? "<br>" + Encode(message) : "")}</tr>");
             }
             writer.Write("</table></details>\n");
         }

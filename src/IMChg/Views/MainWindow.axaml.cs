@@ -323,10 +323,20 @@ public partial class MainWindow : Window
 
         if (conflicts.Count > 0)
         {
+            const string Comparing = "ファイル名が重複した画像を、見比べています…";
+            statusText.Text = Comparing;
+            var progress = new Progress<int>(x =>
+            {
+                // 遅れて届いた場合に、次の表示を上書きしない
+                if (statusText.Text?.StartsWith(Comparing) == true)
+                    statusText.Text = $"{Comparing} {x:#,0} 件";
+            });
+            await Task.Run(() => DuplicateFinder.Find(conflicts, _config.ActualThreads, progress, token), token);
+
             statusText.Text = "変換後のファイル名が重複しています。";
             if (!await new WindowNames(plan, conflicts, _config.Suffix).ShowDialog<bool>(this))
                 throw new OperationCanceledException();
-            plan.Units.RemoveAll(x => x.Items.Count == 0);
+            await Task.Run(() => NameResolver.PrepareUpdates(plan, _config.Suffix), token);
         }
 
         statusText.Text = "変換しています…";
@@ -346,6 +356,7 @@ public partial class MainWindow : Window
         {
             window.Finish();
         }
+        plan.RestoreSkipped();
 
         await ShowResultAsync(result);
     }
@@ -376,11 +387,15 @@ public partial class MainWindow : Window
             return;
 
         var dialog = new WindowOriginals(summary, count, size, names.Count,
-            result.Plan.Units.Count(x => x.IsDocument && x.Status == ItemStatus.Converted), _config);
+            result.Plan.Units.Count(x => x.IsDocument && x.Status == ItemStatus.Converted), OriginalFiles.GetUpdates(result).Count(), _config);
         var action = await dialog.ShowDialog<OriginalAction>(this);
+        var (updateText, updateErrors) = action == OriginalAction.Undo ? ("", []) : await ApplyUpdatesAsync(result, names);
         if (action == OriginalAction.Keep)
         {
-            await WriteReportAsync(result, reportPath, count > 0 ? "変換前のファイルは、そのまま残しました。" : "");
+            await WriteReportAsync(result, reportPath, updateText + (count > 0 ? "変換前のファイルは、そのまま残しました。" : ""), updateErrors);
+            if (updateText.Length > 0)
+                statusText.Text = $"{summary}。{updateText}";
+            await ShowErrorsAsync(updateErrors, "ファイルの更新");
             return;
         }
 
@@ -392,11 +407,12 @@ public partial class MainWindow : Window
         var processed = await Task.Run(() => isUndo
             ? OriginalFiles.Undo(result, progress)
             : OriginalFiles.Process(result, action, _config.MoveFolder, _config.UseRecycleBin, progress));
-        var text = isUndo
+        processed.Errors.InsertRange(0, updateErrors);
+        var text = updateText + (isUndo
             ? $"変換を取り消し、{processed.Done:#,0} 件を変換前の状態に戻しました。"
             : action == OriginalAction.Move
             ? $"変換前のファイル {processed.Done:#,0} 件を、{_config.MoveFolder} に移動しました。"
-            : $"変換前のファイル {processed.Done:#,0} 件を、{(_config.UseRecycleBin ? "ごみ箱に移しました" : "削除しました")}。";
+            : $"変換前のファイル {processed.Done:#,0} 件を、{(_config.UseRecycleBin ? "ごみ箱に移しました" : "削除しました")}。");
         await WriteReportAsync(result, reportPath, text, processed.Errors);
 
         // 遅れて届く進行状況で上書きされないよう、後から表示する
@@ -407,12 +423,33 @@ public partial class MainWindow : Window
 
         // 登録していたファイルがなくなった場合は、一覧からも除く
         ShowFiles([.. _files.Where(x => Directory.Exists(x.Path) || File.Exists(x.Path))]);
-        if (processed.Errors.Count > 0)
-        {
-            var errors = string.Join("\n", processed.Errors.Take(10).Select(x => $"{x.Path}\n　{x.Message}"));
-            await MessageBoxWindow.ShowWarning(this,
-                $"{processed.Errors.Count:#,0} 件は処理できませんでした。すべての内容は、変換結果のファイルに書いてあります。\n\n{errors}", isUndo ? "変換の取り消し" : "変換前のファイル");
-        }
+        await ShowErrorsAsync(processed.Errors, isUndo ? "変換の取り消し" : "変換前のファイル");
+    }
+
+    /// <summary>「更新」を選んだファイルを置き換える</summary>
+    /// <param name="names">拡張子を変えた、登録していたファイルの、前の名前と今の名前</param>
+    private async Task<(string Text, List<(string Path, string Message)> Errors)> ApplyUpdatesAsync(ConversionResult result, Dictionary<string, string> names)
+    {
+        if (!OriginalFiles.GetUpdates(result).Any())
+            return ("", []);
+        const string Working = "すでにあるファイルを更新しています…";
+        statusText.Text = Working;
+        var updated = await Task.Run(() => OriginalFiles.ApplyUpdates(result, _config.UseRecycleBin));
+
+        // 拡張子を変えて置き換えた場合は、もう一度名前が変わる
+        var renamed = OriginalFiles.GetRenamed(result).Where(x => x.IsUpdated && names.ContainsKey(x.SourcePath))
+            .ToDictionary(x => names[x.SourcePath], x => x.OutputPath, StringComparer.OrdinalIgnoreCase);
+        if (_files.Any(x => renamed.ContainsKey(x.Path)))
+            ShowFiles(FileRow.Merge([], _files.Select(x => renamed.TryGetValue(x.Path, out var path) ? FileRow.Create(path) : x).OfType<FileRow>()));
+        return (updated.Done > 0 ? $"すでにあったファイル {updated.Done:#,0} 件を更新しました。" : "", updated.Errors);
+    }
+
+    private async Task ShowErrorsAsync(List<(string Path, string Message)> errors, string title)
+    {
+        if (errors.Count == 0)
+            return;
+        var text = string.Join("\n", errors.Take(10).Select(x => $"{x.Path}\n　{x.Message}"));
+        await MessageBoxWindow.ShowWarning(this, $"{errors.Count:#,0} 件は処理できませんでした。すべての内容は、変換結果のファイルに書いてあります。\n\n{text}", title);
     }
 
     private async Task WriteReportAsync(ConversionResult result, string path, string originals, List<(string Path, string Message)>? errors = null)

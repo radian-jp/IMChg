@@ -109,6 +109,59 @@ internal static class OriginalFiles
         return new(done, errors);
     }
 
+    /// <summary>圧縮ファイルの外で、すでにあるファイルを置き換える画像。変換できたものだけ</summary>
+    public static IEnumerable<PlanItem> GetUpdates(ConversionResult result)
+        => result.Plan.Units.Where(x => !x.IsArchive).SelectMany(x => x.Items)
+            .Where(x => x.UpdatesExisting && !x.IsUpdated && x.Status is (ItemStatus.Converted or ItemStatus.Renamed));
+
+    /// <summary>
+    /// すでにあるファイルを、変換したもので置き換える。置き換えられなかったものは、変換中の名前のまま残す。
+    /// <see cref="Process"/> より先に行う
+    /// </summary>
+    public static Result ApplyUpdates(ConversionResult result, bool useRecycleBin, IProgress<(int, int)>? progress = null)
+    {
+        var errors = new List<(string, string)>();
+        var all = GetUpdates(result).ToList();
+        var (done, processed) = (0, 0);
+        foreach (var chunk in all.Chunk(useRecycleBin ? 500 : 50))
+        {
+            var items = new List<(PlanItem Item, string Path)>();
+            foreach (var item in chunk)
+            {
+                var path = Path.Combine(item.Scope.Folder, item.DefaultOutputName);
+                var (existing, output) = (new FileInfo(path), new FileInfo(item.OutputPath));
+                if (!output.Exists || output.Length != item.OutputSize)
+                    errors.Add((path, "変換後のファイルを確認できないため、更新しませんでした"));
+                else if (existing.Exists && (existing.Length, existing.LastWriteTimeUtc) != item.Existing)
+                    errors.Add((path, $"変換を始めた後に変更されたため、更新しませんでした。変換したものは {item.OutputName} に残しました"));
+                else
+                    items.Add((item, path));
+            }
+
+            if (useRecycleBin)
+                RecycleBin.Send([.. items.Select(x => x.Path).Where(File.Exists)]);
+
+            foreach (var (item, path) in items)
+            {
+                try
+                {
+                    // ごみ箱に移せなかったものは、上書きせずにエラーにする
+                    File.Move(item.OutputPath, path, overwrite: !useRecycleBin);
+                    item.OutputName = item.DefaultOutputName;
+                    item.IsUpdated = true;
+                    done++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    errors.Add((path, $"更新できませんでした。変換したものは {item.OutputName} に残しました（{ex.Message}）"));
+                }
+            }
+            processed += chunk.Length;
+            progress?.Report((processed, all.Count));
+        }
+        return new(done, errors);
+    }
+
     /// <summary>圧縮ファイルの外で、拡張子だけを変えた画像</summary>
     public static IEnumerable<PlanItem> GetRenamed(ConversionResult result)
         => result.Plan.Units.Where(x => !x.IsArchive).SelectMany(x => x.Items).Where(x => x.Status == ItemStatus.Renamed);

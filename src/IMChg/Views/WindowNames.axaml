@@ -3,8 +3,8 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="using:IMChg.Views"
-    Title="ファイル名の編集"
-    Width="960"
+    Title="ファイル名の重複"
+    Width="1160"
     Height="560"
     MinWidth="600"
     MinHeight="300"
@@ -19,25 +19,53 @@
                 <TextBlock VerticalAlignment="Center" Text="付加する名前" />
                 <TextBox x:Name="suffixBox" Width="160" MaxLength="50" />
                 <Button Click="OnApplySuffixClick" Content="一括で付け直す" ToolTip.Tip="変換後の名前を最初の状態に戻してから、重複するものに、この名前を付けます" />
+                <Button
+                    x:Name="renameAllButton"
+                    Margin="16,0,0,0"
+                    Click="OnRenameAllClick"
+                    Content="すべてリネーム" />
+                <Button
+                    x:Name="updateAllButton"
+                    Click="OnUpdateAllClick"
+                    Content="すべて更新"
+                    ToolTip.Tip="更新できるものだけを変えます。同じファイルを更新するものが複数ある場合は、最初の 1 つだけです" />
+                <Button x:Name="skipAllButton" Click="OnSkipAllClick" Content="すべてスキップ" />
             </StackPanel>
         </StackPanel>
         <Grid Margin="0,12,0,0" ColumnDefinitions="*,Auto" DockPanel.Dock="Bottom">
             <TextBlock x:Name="errorText" VerticalAlignment="Center" Foreground="#FF9A9A" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button x:Name="okButton" Classes="accent" Click="OnOkClick" Content="この名前で変換" />
+                <Button x:Name="okButton" Classes="accent" Click="OnOkClick" Content="この内容で変換" />
                 <Button Click="OnCancelClick" Content="キャンセル" IsCancel="True" />
             </StackPanel>
         </Grid>
         <DataGrid x:Name="grid" x:DataType="views:NameRow">
             <DataGrid.Columns>
-                <DataGridTemplateColumn Width="76" Header="変換">
+                <DataGridTemplateColumn Width="275" Header="処理">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate x:DataType="views:NameRow">
-                            <CheckBox
-                                MinWidth="0"
-                                HorizontalAlignment="Center"
-                                IsChecked="{Binding IsIncluded}"
-                                ToolTip.Tip="オフにすると、このファイルは変換しません" />
+                            <StackPanel Margin="8,0" Orientation="Horizontal" Spacing="12">
+                                <RadioButton
+                                    MinWidth="0"
+                                    Click="OnRenameClick"
+                                    Content="リネーム"
+                                    IsChecked="{Binding IsRename, Mode=OneWay}"
+                                    ToolTip.Tip="右の名前で変換します" />
+                                <RadioButton
+                                    MinWidth="0"
+                                    Click="OnUpdateClick"
+                                    Content="更新"
+                                    IsChecked="{Binding IsUpdate, Mode=OneWay}"
+                                    IsEnabled="{Binding CanUpdate}"
+                                    ToolTip.ShowOnDisabled="True"
+                                    ToolTip.Tip="{Binding UpdateTip}" />
+                                <RadioButton
+                                    MinWidth="0"
+                                    Click="OnSkipClick"
+                                    Content="スキップ"
+                                    IsChecked="{Binding IsSkip, Mode=OneWay}"
+                                    ToolTip.Tip="このファイルは変換しません" />
+                            </StackPanel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
@@ -50,7 +78,7 @@
                                 Margin="2"
                                 Padding="6,3"
                                 VerticalContentAlignment="Center"
-                                IsEnabled="{Binding IsIncluded}"
+                                IsEnabled="{Binding IsRename}"
                                 Text="{Binding OutputName}" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
@@ -58,13 +86,18 @@
                 <DataGridTemplateColumn Width="250" Header="状態">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate x:DataType="views:NameRow">
-                            <TextBlock
-                                Margin="8,0"
-                                VerticalAlignment="Center"
-                                Foreground="#FF9A9A"
-                                Text="{Binding Error}"
-                                TextTrimming="CharacterEllipsis"
-                                ToolTip.Tip="{Binding Error}" />
+                            <Panel Margin="8,0" VerticalAlignment="Center">
+                                <TextBlock
+                                    Foreground="#FF9A9A"
+                                    Text="{Binding Error}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip.Tip="{Binding Error}" />
+                                <TextBlock
+                                    Foreground="#E6C15A"
+                                    Text="{Binding Note}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip.Tip="{Binding Note}" />
+                            </Panel>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

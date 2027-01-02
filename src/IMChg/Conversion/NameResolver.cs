@@ -18,7 +18,7 @@ internal static class NameResolver
         {
             var items = scope.Items.Where(x => !x.ReplacesSource).OrderBy(x => x.SourceName, NaturalStringComparer.Shared).ToList();
             foreach (var item in items)
-                item.OutputName = Path.GetFileNameWithoutExtension(item.SourceName) + item.Rule.Extension;
+                item.OutputName = item.DefaultOutputName;
 
             var counts = CountNames(items);
             var used = new HashSet<string>(scope.Taken, StringComparer.OrdinalIgnoreCase);
@@ -48,11 +48,52 @@ internal static class NameResolver
         }
     }
 
+    /// <summary>すでにあるファイルを、変換したもので置き換えられるか調べる</summary>
+    /// <returns>置き換えられない理由。置き換えられる場合は null</returns>
+    public static string? CheckUpdate(PlanItem item, IReadOnlySet<string> sources)
+    {
+        if (!item.Scope.HasFile(item.DefaultOutputName))
+            return "更新するファイルがありません";
+        // 変換前のファイルを、別の変換の結果で置き換えないようにする
+        return sources.Contains(item.DefaultOutputName) ? $"{item.DefaultOutputName} も変換するため、更新できません" : null;
+    }
+
+    /// <summary>
+    /// 置き換えるもの（<see cref="PlanItem.UpdatesExisting"/>）の、変換中に使う名前を決める。ほかの名前が決まってから呼び出す
+    /// </summary>
+    public static void PrepareUpdates(ConversionPlan plan, string suffix)
+    {
+        foreach (var scope in plan.Units.SelectMany(x => x.Items).Where(x => x.UpdatesExisting).GroupBy(x => x.Scope))
+        {
+            var used = new HashSet<string>(scope.Key.Taken, StringComparer.OrdinalIgnoreCase);
+            used.UnionWith(scope.Key.Items.Where(x => !x.UpdatesExisting).Select(x => x.OutputName));
+            foreach (var item in scope)
+            {
+                item.OutputName = item.DefaultOutputName;
+                if (item.Unit.IsArchive)
+                    continue;
+                var file = new FileInfo(item.OutputPath);
+                if (file.Exists)
+                    item.Existing = (file.Length, file.LastWriteTimeUtc);
+                item.OutputName = MakeUnique(item.DefaultOutputName, suffix, used);
+            }
+        }
+    }
+
     /// <returns>問題がある項目と、その理由</returns>
     public static Dictionary<PlanItem, string> Validate(NameScope scope, IReadOnlySet<PlanItem> excluded)
     {
         var errors = new Dictionary<PlanItem, string>();
-        var items = scope.Items.Where(x => !x.ReplacesSource && !excluded.Contains(x)).ToList();
+        foreach (var group in scope.Items.Where(x => x.UpdatesExisting && !excluded.Contains(x)).GroupBy(x => x.DefaultOutputName, StringComparer.OrdinalIgnoreCase))
+        {
+            if (group.Count() > 1)
+            {
+                foreach (var item in group)
+                    errors[item] = "同じファイルを更新するものが、ほかにもあります";
+            }
+        }
+
+        var items = scope.Items.Where(x => !x.ReplacesSource && !x.UpdatesExisting && !excluded.Contains(x)).ToList();
         var counts = CountNames(items);
         foreach (var item in items)
         {

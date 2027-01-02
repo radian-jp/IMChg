@@ -74,6 +74,36 @@ public class ArchiveTests : TestBase
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void RARの中で名前が重複する画像も見比べる(bool solid)
+    {
+        WriteFile("x.rar", Rar(solid, 0, 0, ("a.png", Png), ("a.jpg", Samples.Image(ImageFormat.Jpeg)), ("b.png", Png), ("b.jpg", [1])));
+        var conflicts = Plan(new(), Folder).Conflicts;
+        DuplicateFinder.Find(conflicts, 2, null, default);
+        CollectionAssert.AreEqual(new[] { "a.jpg", null }, conflicts.Select(x => x.SameAs).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void RARの中の画像を更新する(bool solid)
+    {
+        WriteFile("x.rar", Rar(solid, 0, 0, ("a.jpg", [1, 2]), ("b.jpg", [3, 4]), ("a.png", Png), ("b.png", [5]), ("c.txt", [6])));
+        var config = new AppConfig { SkipIfNotSmaller = false, SkipArchiveIfNotSmaller = false };
+        var (plan, conflicts) = Plan(config, Folder);
+        conflicts.ForEach(x => x.UpdatesExisting = true);
+        NameResolver.PrepareUpdates(plan, "_conv");
+        var result = new ConversionEngine(plan, config).Run(default);
+        Assert.AreEqual(1, result.Count(ItemStatus.Converted), result.Plan.Units[0].Message);
+        using var zip = ZipFile.OpenRead(Path.Combine(Folder, "x.zip"));
+        CollectionAssert.AreEquivalent(new[] { "a.jpg", "b.jpg", "b.png", "c.txt" }, zip.Entries.Select(x => x.FullName).ToArray());
+        Assert.IsGreaterThan(2, zip.GetEntry("a.jpg")!.Length);
+        using var stream = zip.GetEntry("b.jpg")!.Open();
+        Assert.AreEqual(3, stream.ReadByte());
+    }
+
+    [TestMethod]
     public void 同じ名前のZIPがある場合は_別の名前にする()
     {
         WriteFile("x.rar", Rar(false, 0, 0, ("a.png", Png)));

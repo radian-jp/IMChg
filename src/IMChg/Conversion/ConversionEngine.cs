@@ -355,6 +355,7 @@ internal sealed class ConversionEngine
         CheckUnchanged(unit, info, source.Items.Count);
 
         var targets = unit.Items.ToDictionary(x => x.EntryIndex);
+        var replaced = FindReplaced(unit, source);
         var pending = new Queue<PendingEntry>();
         var kept = new List<ArchiveItem>();
         long buffered = 0;
@@ -366,6 +367,9 @@ internal sealed class ConversionEngine
             {
                 var entry = sourceEntry;
                 _token.ThrowIfCancellationRequested();
+                // 置き換えるものを変換できなかった場合は、最後に加える
+                if (replaced.ContainsKey(entry.Index))
+                    continue;
                 targets.TryGetValue(entry.Index, out var item);
                 if (item is { IsRenameOnly: true })
                 {
@@ -409,6 +413,7 @@ internal sealed class ConversionEngine
 
             if (!hasConverted)
                 return false;
+            CopyNotReplaced(unit, replaced, outcomes, output!);
             output!.Comment = source.Comment;
             output.Dispose();
             output = null;
@@ -482,6 +487,45 @@ internal sealed class ConversionEngine
                 CopyEntry(source, entry, archive);
             kept.Clear();
             return archive;
+        }
+    }
+
+    /// <returns>変換したもので置き換える項目の番号と、置き換えるもの</returns>
+    private static Dictionary<int, PlanItem> FindReplaced(WorkUnit unit, ArchiveSource source)
+    {
+        var replaced = new Dictionary<int, PlanItem>();
+        var updates = unit.Items.Where(x => x.UpdatesExisting).ToDictionary(
+            x => Normalize(ArchiveSource.Split(source.Items[x.EntryIndex].FullName).Folder + x.DefaultOutputName), StringComparer.OrdinalIgnoreCase);
+        if (updates.Count == 0)
+            return replaced;
+        foreach (var entry in source.Items)
+        {
+            if (!entry.IsDirectory && updates.TryGetValue(Normalize(entry.FullName), out var item) && entry.Index != item.EntryIndex)
+                replaced[entry.Index] = item;
+        }
+        return replaced;
+
+        static string Normalize(string name) => name.Replace('/', '\\');
+    }
+
+    /// <summary>置き換えるものを変換できなかった項目を、そのまま残す</summary>
+    private void CopyNotReplaced(WorkUnit unit, Dictionary<int, PlanItem> replaced, List<(PlanItem Item, ItemStatus Status, string, long)> outcomes, ZipArchive output)
+    {
+        var done = outcomes.Where(x => x.Status is ItemStatus.Converted or ItemStatus.Renamed).Select(x => x.Item).ToHashSet();
+        var rest = replaced.Where(x => !done.Contains(x.Value)).Select(x => x.Key).ToHashSet();
+        unit.ReplacedCount = replaced.Count - rest.Count;
+        if (rest.Count == 0)
+            return;
+
+        // 7z と RAR は、前から順に 1 回だけ読めるため、開き直す
+        using var source = ArchiveSource.Open(unit.Path);
+        foreach (var entry in source.Read())
+        {
+            _token.ThrowIfCancellationRequested();
+            if (rest.Remove(entry.Index))
+                CopyEntry(source, entry, output);
+            if (rest.Count == 0)
+                return;
         }
     }
 
@@ -609,7 +653,8 @@ internal sealed class ConversionEngine
         return completion.Task;
     }
 
-    private static NativeBuffer ReadEntry(ArchiveSource source, ArchiveItem entry)
+    /// <summary>項目の中身を読み、壊れていないことを確かめる</summary>
+    internal static NativeBuffer ReadEntry(ArchiveSource source, ArchiveItem entry)
     {
         var buffer = new NativeBuffer(entry.Length);
         try
@@ -678,7 +723,7 @@ internal sealed class ConversionEngine
     private static void VerifyZip(WorkUnit unit, string path)
     {
         using var archive = ArchiveSource.OpenZip(path);
-        if (archive.Items.Count != unit.EntryCount)
+        if (archive.Items.Count != unit.EntryCount - unit.ReplacedCount)
             throw new IOException("作り直した ZIP の中身が、元のファイルと合いません");
     }
 

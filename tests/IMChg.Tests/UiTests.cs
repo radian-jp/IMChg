@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
@@ -126,10 +127,108 @@ public class UiTests : TestBase
         window.Rows[1].OutputName = "x.png";
         Assert.IsFalse(window.CanConvert);
         window.Rows[1].OutputName = "x.jpg";
-        window.Rows[0].IsIncluded = false;
+        window.Rows[0].Action = ConflictAction.Skip;
         Assert.IsTrue(window.CanConvert);
         Click(window, "okButton");
         Assert.AreEqual(2, plan.ItemCount);
+    });
+
+    [TestMethod]
+    public Task 同じ画像とみられるものは_スキップを選んでおく() => RunOnUI(async () =>
+    {
+        for (var i = 0; i < 60; i++)
+        {
+            WriteFile($"{i:D2}.png", [1]);
+            WriteFile($"{i:D2}.jpg", [2]);
+        }
+        var (plan, conflicts) = Plan(new(), Folder);
+        foreach (var item in conflicts.Where((_, i) => i % 3 == 0))
+            item.SameAs = item.DefaultOutputName;
+        var window = new WindowNames(plan, conflicts, "_conv");
+        window.Show();
+        await Capture(window, "names_same");
+        bool[] Included() => [.. window.Rows.Select(x => x.IsRename)];
+        bool[] expected = [.. window.Rows.Select((_, i) => i % 3 != 0)];
+        CollectionAssert.AreEqual(expected, Included());
+        Assert.IsTrue(window.CanConvert);
+
+        // 行を使い回しても、表示と値が合い、ほかの行の値が変わらない
+        var grid = window.FindControl<DataGrid>("grid")!;
+        void CheckShown()
+        {
+            Dispatcher.UIThread.RunJobs();
+            var rows = grid.GetVisualDescendants().OfType<DataGridRow>().Where(x => x.IsVisible).ToList();
+            Assert.IsNotEmpty(rows);
+            foreach (var row in rows)
+            {
+                var data = (NameRow)row.DataContext!;
+                var radios = row.GetVisualDescendants().OfType<RadioButton>().ToList();
+                CollectionAssert.AreEqual(new bool?[] { data.IsRename, data.IsUpdate, data.IsSkip }, radios.Select(x => x.IsChecked).ToArray(), data.SourceName);
+            }
+        }
+        foreach (var index in new[] { 59, 20, 40, 0, 31, 59, 0 })
+        {
+            grid.ScrollIntoView(window.Rows[index], null);
+            CheckShown();
+        }
+        CollectionAssert.AreEqual(expected, Included());
+
+        var first = grid.GetVisualDescendants().OfType<DataGridRow>().Single(x => x.DataContext == window.Rows[0]);
+        var buttons = first.GetVisualDescendants().OfType<RadioButton>().ToList();
+        foreach (var index in new[] { 0, 1, 2, 0 })
+        {
+            // 実際のクリックと同じ順に、選択してからイベントを発生させる
+            var point = buttons[index].TranslatePoint(new(8, buttons[index].Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(point, Avalonia.Input.MouseButton.Left);
+            CheckShown();
+            Assert.AreEqual((ConflictAction)index, window.Rows[0].Action);
+            Assert.AreEqual(index == 1 ? "00.jpg" : "00_conv.jpg", window.Rows[0].OutputName);
+        }
+
+        Click(window, "skipAllButton");
+        CheckShown();
+        Assert.IsTrue(window.Rows.All(x => x.IsSkip));
+        Click(window, "updateAllButton");
+        CheckShown();
+        Assert.IsTrue(window.Rows.All(x => x.IsUpdate) && window.CanConvert);
+        await Capture(window, "names_update");
+        Click(window, "renameAllButton");
+        CheckShown();
+        Assert.IsTrue(window.Rows.All(x => x.IsRename && !x.Item.UpdatesExisting));
+        window.Rows[5].Action = ConflictAction.Skip;
+        Click(window, "okButton");
+        Assert.AreEqual(59, plan.ItemCount);
+    });
+
+    [TestMethod]
+    public Task 更新は_すでにあるファイルがある場合だけ選べる() => RunOnUI(() =>
+    {
+        foreach (var name in new[] { "a.png", "a.bmp", "a.jpg", "b.png", "b.bmp", "c.png" })
+            WriteFile(name, [1]);
+        Directory.CreateDirectory(Path.Combine(Folder, "c.jpg"));
+        var (plan, conflicts) = Plan(new() { Rules = [new(), new() { Input = ImageFormat.Bmp }] }, Folder);
+        var window = new WindowNames(plan, conflicts, "_conv");
+        window.Show();
+        NameRow Row(string name) => window.Rows.Single(x => x.SourceName == name);
+        CollectionAssert.AreEquivalent(new[] { "a.png", "a.bmp" }, window.Rows.Where(x => x.CanUpdate).Select(x => x.SourceName).ToArray());
+
+        // 同じファイルを更新するものは、1 つだけにする
+        Click(window, "updateAllButton");
+        Assert.AreEqual(1, window.Rows.Count(x => x.IsUpdate));
+        Assert.IsTrue(window.CanConvert);
+        Row("a.png").Action = Row("a.bmp").Action = ConflictAction.Update;
+        Assert.IsFalse(window.CanConvert);
+        Assert.AreNotEqual("", Row("a.png").Error);
+        Row("a.png").Action = ConflictAction.Skip;
+        Assert.IsTrue(window.CanConvert);
+        window.Close();
+
+        // 変換前のファイルは、ほかの変換の結果で置き換えない
+        (plan, conflicts) = Plan(new() { Rules = [new(), new() { Input = ImageFormat.Jpeg }] }, Path.Combine(Folder, "a.png"), Path.Combine(Folder, "a.jpg"));
+        window = new WindowNames(plan, conflicts, "_conv");
+        Assert.IsFalse(window.Rows.Single(x => x.SourceName == "a.png").CanUpdate);
+        return Task.CompletedTask;
     });
 
     [TestMethod]
@@ -187,13 +286,13 @@ public class UiTests : TestBase
         await Capture(about, "about");
         about.Close();
 
-        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, 3, 2, config);
+        var originals = new WindowOriginals("変換が終わりました（変換 120 件、350.0 MB → 42.0 MB）", 120, 350 << 20, 3, 2, 12, config);
         originals.Show();
         await Capture(originals, "originals");
         Assert.IsTrue(originals.FindControl<RadioButton>("keepRadio")!.IsChecked);
         originals.Close();
 
-        var renamed = new WindowOriginals("変換が終わりました", 0, 0, 3, 0, config);
+        var renamed = new WindowOriginals("変換が終わりました", 0, 0, 3, 0, 0, config);
         renamed.Show();
         await Capture(renamed, "originals_renamed");
         Assert.IsFalse(renamed.FindControl<RadioButton>("deleteRadio")!.IsVisible);
