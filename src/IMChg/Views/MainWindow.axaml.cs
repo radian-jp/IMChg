@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _cancellation;
     private bool _isBusy;
 
+    /// <summary>変換している間に、後から起動した IMChg から受け取ったもの。終わった後に登録する</summary>
+    private readonly List<string> _received = [];
+
     /// <summary>ファイルを全削除して終了するため、設定を保存しない</summary>
     private bool _discardsConfig;
 
@@ -158,19 +161,37 @@ public partial class MainWindow : Window
             await AddFilesAsync([.. files.Select(x => x.TryGetLocalPath()).OfType<string>()]);
     }
 
-    internal async Task AddFilesAsync(IReadOnlyCollection<string> paths)
+    /// <summary>
+    /// 後から起動した IMChg に渡されたものを登録し、ウィンドウを前に出す。
+    /// </summary>
+    internal Task ReceiveAsync(IReadOnlyCollection<string> paths)
+    {
+        NativeWindow.BringToFront(this);
+        return AddFilesAsync(paths);
+    }
+
+    /// <summary>
+    /// ファイルやフォルダを一覧に登録する。変換している間は、終わった後に登録する。
+    /// </summary>
+    /// <param name="paths">登録するファイルかフォルダ</param>
+    /// <param name="prefix">登録した結果の前に表示する文</param>
+    internal async Task AddFilesAsync(IReadOnlyCollection<string> paths, string prefix = "")
     {
         if (paths.Count == 0)
             return;
-        var rows = await Task.Run(() => paths.Select(FileRow.Create).ToList());
+        var rows = _isBusy ? [] : await Task.Run(() => paths.Select(FileRow.Create).ToList());
         if (_isBusy)
+        {
+            _received.AddRange(paths);
+            statusText.Text = $"受け取った {_received.Count} 件は、変換が終わった後に登録します。";
             return;
+        }
         var before = _files.Count;
         ShowFiles(FileRow.Merge(_files, rows.OfType<FileRow>()));
 
         var unsupported = rows.Count(x => x == null);
         var duplicated = rows.Count - unsupported - (_files.Count - before);
-        statusText.Text = string.Join("、", new[]
+        statusText.Text = prefix + string.Join("、", new[]
         {
             $"{_files.Count} 件を登録しています",
             duplicated > 0 ? $"重複した {duplicated} 件は登録していません" : "",
@@ -277,6 +298,13 @@ public partial class MainWindow : Window
             _cancellation.Dispose();
             _cancellation = null;
             UpdateButtons();
+        }
+
+        if (_received.Count > 0)
+        {
+            string[] received = [.. _received];
+            _received.Clear();
+            await AddFilesAsync(received, $"{statusText.Text}変換中に受け取ったものを加え、");
         }
     }
 

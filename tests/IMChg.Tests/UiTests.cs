@@ -76,6 +76,34 @@ public class UiTests : TestBase
     });
 
     [TestMethod]
+    public Task 変換中に受け取ったものは_終わった後に登録する() => RunOnUI(async () =>
+    {
+        // 変換ルールに合う画像がないため、メッセージを表示したまま、変換中の状態で待つ
+        var window = new MainWindow(new(), [WriteFile("a.webp", [1])], null);
+        window.Show();
+        await Task.Delay(300);
+        Click(window, "startButton");
+        for (var i = 0; window.OwnedWindows.Count == 0 && i < 100; i++)
+            await Task.Delay(50);
+        var status = window.FindControl<TextBlock>("statusText")!;
+
+        await window.ReceiveAsync([WriteFile("b.png", [1]), WriteFile("c.png", [1])]);
+        await window.ReceiveAsync([Folder]);
+        Assert.HasCount(1, window.Files);
+        StringAssert.Contains(status.Text, "3 件は、変換が終わった後に");
+
+        window.OwnedWindows[0].Close();
+        for (var i = 0; window.Files.Count == 1 && i < 100; i++)
+            await Task.Delay(50);
+        Assert.HasCount(4, window.Files);
+        StringAssert.Contains(status.Text, "4 件を登録しています");
+
+        await window.ReceiveAsync([WriteFile("d.png", [1])]);
+        Assert.HasCount(5, window.Files);
+        window.Close();
+    });
+
+    [TestMethod]
     public Task ファイル名の編集画面() => RunOnUI(async () =>
     {
         var png = Samples.Image(ImageFormat.Png);

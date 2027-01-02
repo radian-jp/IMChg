@@ -6,11 +6,36 @@ namespace IMChg;
 
 internal static class Program
 {
+    /// <summary>後から起動した IMChg に渡されたファイルの受け付け。使えない場合は null</summary>
+    public static OpenRequestChannel? OpenRequests { get; private set; }
+
     [STAThread]
     public static void Main(string[] args)
     {
         InitializeLog();
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+
+        // 起動中の IMChg に渡す場合は、そのウィンドウを前に出せるようにする
+        string[] paths = [.. args.Select(GetFullPath)];
+        if (paths.Length > 0)
+            NativeWindow.AllowOthersToActivate();
+        if (OpenRequestChannel.SendOrListen(paths, out var channel))
+            return;
+
+        OpenRequests = channel;
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(paths);
+    }
+
+    /// <summary>起動中の IMChg とは現在のフォルダが違うことがあるため、完全なパスにする</summary>
+    private static string GetFullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+        {
+            return path;
+        }
     }
 
     /// <summary>
